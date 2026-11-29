@@ -91,3 +91,12 @@ UI smoke mengonfirmasi:
 - Surya: https://github.com/datalab-to/surya
 - MinerU: https://github.com/opendatalab/MinerU
 - Gotenberg / LibreOffice: https://gotenberg.dev/docs/libreoffice/convert
+## Additional universal document classification
+
+- Added document-classifier.js as a format-aware, evidence-based advisory classifier.
+- Semantic types include bank statements, invoices, purchase orders, delivery notes, receipts, contracts, academic papers, forms, letters, reports, presentations, spreadsheets, generic tables and general documents.
+- containerFormat is stored separately from documentType; a spreadsheet can therefore be classified semantically as a bank statement, for example.
+- sourceInfo.documentClassification includes label, strength, matched evidence, alternatives, method and review flag. Weak/competing classifications are explicitly reviewable.
+- The Extract Data panel displays the suggested type and strength, plus a warning/evidence summary.
+- The rule-based classifier has dedicated tests for the listed document families and for unknown/ambiguous files. It is not a trained ML model and does not modify OCR text or table values.
+- Added test/document-classifier.test.js to the npm test script.

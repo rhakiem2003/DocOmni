@@ -107,7 +107,7 @@ The conversion screen can generate real PDF, DOCX, XLSX, and PPTX files from ext
 - Maximum upload size: 20 MB per file.
 - Uploads use in-memory Multer storage.
 - Server binds to 127.0.0.1 by default; do not expose it directly to the internet.
-- CORS accepts loopback origins only.
+- CORS accepts loopback origins and the deployed instance's own origin; use `ALLOWED_ORIGINS` for additional cross-origin frontends.
 - Export requests are limited to 30 tables and 150,000 cells in total.
 - Password-protected PDFs are not handled with a password prompt yet.
 - No user accounts, cloud storage, multi-user isolation, or remote deployment are configured.
@@ -188,3 +188,12 @@ Two limits matter before you advertise a public URL:
 - There is no authentication in this build. Uploaded files stay in memory and are never
   written to disk, but anyone who knows the URL can make the server spend CPU on their
   documents. Add a password or request limiter before sharing widely.
+### Advisory document classification
+
+Extract Data attaches sourceInfo.documentClassification with:
+- Semantic documentType and a human-readable label.
+- A separate containerFormat (PDF, DOCX, XLSX, PPTX, image, CSV, etc.).
+- Supporting evidence, secondary alternatives and strength (high, medium or low).
+- reviewRequired when the evidence is weak or competing document types are close.
+
+The rule-based first version covers bank statements/rekening koran, invoices/faktur, purchase orders, delivery notes/surat jalan, receipts, contracts/perjanjian, academic papers, forms, letters, reports, presentations, spreadsheets, generic tables and general documents. It is advisory only: it never edits OCR text, fabricates data, or treats the filename extension as definitive evidence.

@@ -114,8 +114,11 @@ async function processDocument(req, res, defaultFormat) {
     return res.status(400).json({ success: false, error: 'Format tujuan tidak didukung.' });
   }
 
-  // Same-format conversion is a byte-for-byte copy; never rebuild the file from extracted text.
+  // Same-format conversion keeps the original bytes for download, but the
+  // result panel must still contain the document's real extracted text.
+  // Never replace the output with a success/status message.
   if (extension === '.' + targetFormat) {
+    const extracted = await extractDocumentText(req.file.buffer, sourceName);
     const base = path.basename(sourceName, extension).replace(/[^a-zA-Z0-9_-]+/g, '_') || 'document';
     const mime = {
       pdf: 'application/pdf',
@@ -135,13 +138,15 @@ async function processDocument(req, res, defaultFormat) {
     };
     return res.json({
       success: true,
-      result: 'Berkas disalin apa adanya. Format, layout, tabel, gambar, formula, dan struktur sumber tidak dibangun ulang.',
+      result: extracted.text,
       sourceInfo: {
         filename: sourceName, sizeBytes: req.file.size, type: extension.slice(1),
-        pageCount: null, characterCount: null, hasText: null,
+        pageCount: extracted.pageCount ?? null,
+        characterCount: extracted.characterCount,
+        hasText: extracted.hasText,
         conversionMode: 'copy-original', layoutPreserved: true
       },
-      warnings: [],
+      warnings: extracted.warnings || [],
       download
     });
   }
@@ -179,7 +184,7 @@ async function processDocument(req, res, defaultFormat) {
     return res.json({
       success: true,
       result: tables.map(table => table.name + '\n' + table.headers.join('\t') + '\n' +
-        (table.rows || []).slice(0, 20).map(row => row.join('\t')).join('\n')).join('\n\n'),
+        (table.rows || []).map(row => row.join('\t')).join('\n')).join('\n\n'),
       sourceInfo: {
         filename: sourceName, sizeBytes: req.file.size, type: extension.slice(1),
         pageCount: structured.sourceInfo?.pageCount ?? null,
@@ -197,18 +202,32 @@ async function processDocument(req, res, defaultFormat) {
   if (conversionMode === 'preserve') {
     try {
       const download = await createLayoutPreservingFile(targetFormat, req.file.buffer, sourceName);
+      // Preserve the visual file for download while still showing the real
+      // source text in the output panel. Extraction is best-effort here:
+      // a visual conversion remains useful even if text cannot be read.
+      let extracted = null;
+      let extractionWarning = null;
+      try {
+        extracted = await extractDocumentText(req.file.buffer, sourceName);
+      } catch (error) {
+        extractionWarning = 'Teks sumber tidak dapat diekstrak; berkas visual tetap tersedia untuk diunduh.';
+      }
+      const warnings = [...(download.warnings || []), ...(extracted?.warnings || [])];
+      if (extractionWarning) warnings.push(extractionWarning);
       return res.json({
         success: true,
-        result: 'Konversi visual selesai. Halaman sumber ditempatkan utuh pada dokumen tujuan agar tata letak, gambar, tabel, dan posisi terlihat sedekat mungkin dengan aslinya.',
+        result: extracted?.text || '',
         sourceInfo: {
           filename: sourceName, sizeBytes: req.file.size, type: extension.slice(1),
-          pageCount: download.pageCount ?? null, characterCount: null, hasText: null,
+          pageCount: download.pageCount ?? extracted?.pageCount ?? null,
+          characterCount: extracted?.characterCount ?? null,
+          hasText: extracted?.hasText ?? null,
           conversionMode: download.conversionMode,
           layoutMethod: download.layoutMethod,
           editableText: download.editableText ?? false,
           layoutPreserved: true
         },
-        warnings: download.warnings || [],
+        warnings,
         download,
         conversionInfo: {
           mode: download.conversionMode,

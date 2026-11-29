@@ -52,9 +52,14 @@ test('POST /api/convert in preserve mode creates a visual DOCX with one page ima
   const data = await response.json();
   assert.equal(response.status, 200);
   assert.equal(data.success, true);
+  assert.match(data.result, /GAHub/);
+  assert.match(data.result, /Perbandingan Platform/);
   assert.equal(data.sourceInfo.conversionMode, 'preserve-layout');
   assert.equal(data.sourceInfo.layoutPreserved, true);
   assert.equal(data.sourceInfo.editableText, false);
+  assert.equal(data.sourceInfo.characterCount, data.result.length);
+  assert.ok(data.sourceInfo.characterCount > 1500);
+  assert.doesNotMatch(data.result, /Konversi visual selesai/);
   assert.equal(data.download.layoutMethod, 'full-page-image');
   assert.equal(data.download.pageCount, 2);
   assert.equal(Buffer.from(data.download.dataBase64, 'base64').subarray(0, 2).toString(), 'PK');
@@ -87,6 +92,30 @@ test('POST /api/convert to Excel exports detected tables and cells instead of a 
   assert.equal(sheet.getRow(2).getCell(1).value, 'Webapp PWA');
 });
 
+test('POST /api/convert to Excel returns every extracted row in the result panel, not a 20-row preview', async t => {
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const rows = ['Invoice;Vendor;Amount'];
+  for (let index = 1; index <= 25; index++) {
+    rows.push(`INV-${index};PT Vendor ${index};${index}000`);
+  }
+  const form = new FormData();
+  form.append('file', new Blob([rows.join('\r\n')], { type: 'text/csv' }), 'twenty-five-invoices.csv');
+  form.append('targetFormat', 'xlsx');
+  const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/convert', {
+    method: 'POST', body: form
+  });
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(data.success, true);
+  assert.match(data.result, /INV-1\b/);
+  assert.match(data.result, /INV-20\b/);
+  assert.match(data.result, /INV-25\b/);
+  assert.equal(data.tables?.length ?? 1, 1);
+});
+
 test('POST /api/convert with same source and target format returns an unchanged byte copy', async t => {
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -100,6 +129,11 @@ test('POST /api/convert with same source and target format returns an unchanged 
   });
   const data = await response.json();
   assert.equal(response.status, 200);
+  assert.match(data.result, /GAHub/);
+  assert.match(data.result, /Perbandingan Platform/);
+  assert.equal(data.sourceInfo.characterCount, data.result.length);
+  assert.ok(data.sourceInfo.characterCount > 1500);
+  assert.doesNotMatch(data.result, /Berkas disalin apa adanya/);
   assert.equal(data.sourceInfo.conversionMode, 'copy-original');
   assert.deepEqual(Buffer.from(data.download.dataBase64, 'base64'), source);
 });
