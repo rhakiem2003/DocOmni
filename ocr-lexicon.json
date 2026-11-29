@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "description": "Protected proper nouns and domain vocabulary. Entries are preserved, never auto-corrected.",
+  "brands": ["wondr", "wondr by bni", "bni", "bri", "bca", "mandiri", "livin", "mybca", "blu", "jenius", "gopay", "ovo", "dana", "shopeepay", "tokopedia", "shopee", "gojek", "grab", "warung pasta"],
+  "receiptTerms": ["subtotal", "sub total", "total", "grand total", "tax", "pb1", "ppn", "service", "serv", "discount", "promo", "gratuity", "guest", "table", "cash", "change", "thank", "visit"],
+  "ocrConfusions": [
+    ["rn", "m"], ["cl", "d"], ["vv", "w"], ["0", "o"], ["1", "l"], ["1", "i"], ["5", "s"], ["8", "b"]
+  ]
+}

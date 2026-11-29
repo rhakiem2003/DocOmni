@@ -1,0 +1,16 @@
+node_modules
+.venv-paddle
+__pycache__
+*.pyc
+uploads
+backups
+.git
+.env
+*.traineddata
+KASKILAT_DEV_*.md
+Upgrade_DASHCRAFT_*.md
+gahub-figma-plugin
+gahub-figma-plugin.zip
+AGENTS.md
+CLAUDE.md
+test/fixtures

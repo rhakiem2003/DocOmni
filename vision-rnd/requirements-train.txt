@@ -1,0 +1,5 @@
+# Install a PyTorch build matching the training host's CUDA/CPU environment first.
+# Recommended training runtime: Python 3.11 or 3.12.
+torch>=2.3
+numpy>=1.26
+opencv-python-headless>=4.10

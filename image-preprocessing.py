@@ -1,0 +1,218 @@
+import sys, json, base64, cv2, numpy as np
+
+MAX_SIDE = 3200
+
+def encode(img):
+    ok, buf = cv2.imencode('.png', img, [int(cv2.IMWRITE_PNG_COMPRESSION), 3])
+    if not ok:
+        raise RuntimeError('Gagal encode hasil preprocessing')
+    return base64.b64encode(buf.tobytes()).decode('ascii')
+
+def order_points(points):
+    pts = np.asarray(points, dtype=np.float32)
+    sums = pts.sum(axis=1)
+    diffs = np.diff(pts, axis=1).reshape(-1)
+    return np.array([
+        pts[np.argmin(sums)], pts[np.argmin(diffs)],
+        pts[np.argmax(sums)], pts[np.argmax(diffs)]
+    ], dtype=np.float32)
+
+def find_document_quad(img):
+    h, w = img.shape[:2]
+    scale = min(1.0, 1400.0 / max(h, w))
+    small = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else img
+    gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+    candidates = []
+    for mode in ('canny', 'otsu', 'adaptive'):
+        if mode == 'canny':
+            base = cv2.GaussianBlur(gray, (5, 5), 0)
+            edge = cv2.Canny(base, 25, 90)
+        elif mode == 'otsu':
+            _, edge = cv2.threshold(cv2.GaussianBlur(gray, (5, 5), 0), 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+        else:
+            edge = cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 41, 9)
+        edge = cv2.morphologyEx(edge, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8), iterations=2)
+        contours, _ = cv2.findContours(edge, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+        for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:35]:
+            area = cv2.contourArea(contour)
+            ratio_area = area / max(1, small.shape[0] * small.shape[1])
+            if ratio_area < 0.16 or ratio_area > 0.985:
+                continue
+            perimeter = cv2.arcLength(contour, True)
+            for epsilon in (0.018, 0.025, 0.035, 0.045):
+                approx = cv2.approxPolyDP(contour, epsilon * perimeter, True)
+                if len(approx) != 4 or not cv2.isContourConvex(approx):
+                    continue
+                pts = order_points(approx.reshape(4, 2))
+                tl, tr, br, bl = pts
+                width = max(np.linalg.norm(br - bl), np.linalg.norm(tr - tl))
+                height = max(np.linalg.norm(tr - br), np.linalg.norm(tl - bl))
+                if min(width, height) < 180:
+                    continue
+                aspect = max(width, height) / max(1, min(width, height))
+                if aspect > 7.5:
+                    continue
+                # Prefer large, near-page-like quads with corners away from image edges.
+                margin = min(pts[:, 0].min(), pts[:, 1].min(), w * scale - pts[:, 0].max(), h * scale - pts[:, 1].max())
+                score = ratio_area + min(max(margin, 0) / max(small.shape[:2]), 0.08)
+                candidates.append((score, pts / scale))
+                break
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    return candidates[0][1]
+
+def perspective_correct(img):
+    points = find_document_quad(img)
+    if points is None:
+        return img, False
+    tl, tr, br, bl = points
+    width = int(max(np.linalg.norm(br - bl), np.linalg.norm(tr - tl)))
+    height = int(max(np.linalg.norm(tr - br), np.linalg.norm(tl - bl)))
+    if width < 160 or height < 160 or width * height > img.shape[0] * img.shape[1] * 2.5:
+        return img, False
+    target = np.array([[0, 0], [width - 1, 0], [width - 1, height - 1], [0, height - 1]], dtype=np.float32)
+    matrix = cv2.getPerspectiveTransform(np.asarray(points, dtype=np.float32), target)
+    return cv2.warpPerspective(img, matrix, (width, height), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), True
+
+def estimate_skew(gray):
+    h, w = gray.shape[:2]
+    scale = min(1.0, 1400.0 / max(h, w))
+    small = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else gray
+    # Horizontal text strokes/lines become strong Hough segments after edge detection.
+    edges = cv2.Canny(cv2.GaussianBlur(small, (3, 3), 0), 40, 130)
+    min_len = max(35, int(small.shape[1] * 0.12))
+    lines = cv2.HoughLinesP(edges, 1, np.pi / 1800, threshold=45, minLineLength=min_len, maxLineGap=24)
+    angles, weights = [], []
+    if lines is not None:
+        for x1, y1, x2, y2 in np.asarray(lines).reshape(-1, 4):
+            dx, dy = float(x2 - x1), float(y2 - y1)
+            angle = np.degrees(np.arctan2(dy, dx))
+            if abs(angle) <= 12 and abs(angle) >= 0.25:
+                angles.append(angle)
+                weights.append(max(1.0, np.hypot(dx, dy)))
+    if not angles:
+        return 0.0
+    # Weighted median rejects isolated long edges and non-text directions.
+    order = np.argsort(angles)
+    sorted_angles = np.asarray(angles)[order]
+    sorted_weights = np.asarray(weights)[order]
+    return float(sorted_angles[np.searchsorted(np.cumsum(sorted_weights), sorted_weights.sum() / 2)])
+
+def rotate_bound(img, angle):
+    if abs(angle) < 0.25:
+        return img
+    h, w = img.shape[:2]
+    matrix = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
+    cosine, sine = abs(matrix[0, 0]), abs(matrix[0, 1])
+    new_w, new_h = int(h * sine + w * cosine), int(h * cosine + w * sine)
+    matrix[0, 2] += new_w / 2 - w / 2
+    matrix[1, 2] += new_h / 2 - h / 2
+    return cv2.warpAffine(img, matrix, (new_w, new_h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+
+def normalize_illumination(gray):
+    # Estimate slowly changing paper/background illumination, then divide it out.
+    kernel = max(31, (min(gray.shape[:2]) // 8) | 1)
+    background = cv2.GaussianBlur(gray, (0, 0), sigmaX=max(12, kernel / 3))
+    normalized = cv2.divide(gray, np.maximum(background, 1), scale=245)
+    return np.clip(normalized, 0, 255).astype(np.uint8)
+
+def main():
+    payload = json.loads(sys.stdin.read())
+    fast_mode = bool(payload.get('fastMode'))
+    raw = base64.b64decode(payload['image'])
+    image = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
+    if image is None:
+        raise ValueError('Format gambar tidak dapat dibaca')
+    if payload.get('mode') == 'crop-batch':
+        crops = payload.get('crops') or []
+        if not crops or len(crops) > 24:
+            raise ValueError('Batch crop harus berisi 1 sampai 24 area')
+        encoded = []
+        for index, item in enumerate(crops):
+            rect = item.get('rectangle') or {}
+            x1 = max(0, int(rect.get('left', 0)))
+            y1 = max(0, int(rect.get('top', 0)))
+            x2 = min(image.shape[1], x1 + max(1, int(rect.get('width', image.shape[1]))))
+            y2 = min(image.shape[0], y1 + max(1, int(rect.get('height', image.shape[0]))))
+            crop = image[y1:y2, x1:x2]
+            if crop.size == 0:
+                raise ValueError('Area crop OCR ke-' + str(index + 1) + ' berada di luar gambar')
+            scale = max(1.0, min(6.0, float(item.get('scale', 2.0))))
+            crop = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+            encoded.append(encode(crop))
+        print(json.dumps({'images': encoded}))
+        return
+    if payload.get('mode') == 'crop':
+        rect = payload.get('rectangle') or {}
+        x1 = max(0, int(rect.get('left', 0)))
+        y1 = max(0, int(rect.get('top', 0)))
+        x2 = min(image.shape[1], x1 + max(1, int(rect.get('width', image.shape[1]))))
+        y2 = min(image.shape[0], y1 + max(1, int(rect.get('height', image.shape[0]))))
+        crop = image[y1:y2, x1:x2]
+        if crop.size == 0:
+            raise ValueError('Area baris OCR berada di luar gambar')
+        scale = max(1.0, min(4.0, float(payload.get('scale', 2.0))))
+        crop = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+        print(json.dumps({'image': encode(crop)}))
+        return
+    original_h, original_w = image.shape[:2]
+    if max(image.shape[:2]) > MAX_SIDE:
+        scale = MAX_SIDE / max(image.shape[:2])
+        image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+
+    image, perspective = perspective_correct(image)
+    gray_before = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    skew = estimate_skew(gray_before)
+    image = rotate_bound(image, skew)
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+
+    # Small phone photos often have too few pixels per character.
+    if max(gray.shape[:2]) < 1500:
+        scale = min(1.8, 1500.0 / max(gray.shape[:2]))
+        gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+
+    illumination = normalize_illumination(gray)
+    clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8)).apply(illumination)
+    denoised = cv2.bilateralFilter(clahe, 7, 45, 45)
+    variants = [
+        {'name': 'clahe-denoised', 'image': encode(cv2.cvtColor(denoised, cv2.COLOR_GRAY2BGR))}
+    ]
+    if not fast_mode:
+        block = max(25, min(51, (min(gray.shape[:2]) // 35) | 1))
+        if block % 2 == 0:
+            block += 1
+        adaptive = cv2.adaptiveThreshold(denoised, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, block, 9)
+        variants.append({'name': 'adaptive-threshold', 'image': encode(cv2.cvtColor(adaptive, cv2.COLOR_GRAY2BGR))})
+
+    # A centered portrait receipt can occupy only part of a square camera photo.
+    # Whole-frame OCR then spends most of its attention on hands/newspaper/background.
+    # Add a conservative center-strip candidate without replacing the full-frame views.
+    aspect = original_w / max(1, original_h)
+    if not fast_mode and 0.78 <= aspect <= 1.35:
+        crop_x1 = int(image.shape[1] * 0.14)
+        crop_x2 = int(image.shape[1] * 0.86)
+        receipt_crop = image[:, crop_x1:crop_x2]
+        if receipt_crop.shape[1] >= 180 and receipt_crop.shape[0] >= 240:
+            crop_gray = cv2.cvtColor(receipt_crop, cv2.COLOR_BGR2GRAY)
+            crop_scale = min(3.0, max(1.0, 1800.0 / max(crop_gray.shape[:2])))
+            crop_gray = cv2.resize(crop_gray, None, fx=crop_scale, fy=crop_scale, interpolation=cv2.INTER_CUBIC)
+            crop_gray = normalize_illumination(crop_gray)
+            crop_clahe = cv2.createCLAHE(clipLimit=1.8, tileGridSize=(8, 8)).apply(crop_gray)
+            variants.append({'name': 'receipt-center-crop', 'image': encode(cv2.cvtColor(crop_gray, cv2.COLOR_GRAY2BGR))})
+            variants.append({'name': 'receipt-center-crop-clahe', 'image': encode(cv2.cvtColor(crop_clahe, cv2.COLOR_GRAY2BGR))})
+    print(json.dumps({
+        'width': int(image.shape[1]), 'height': int(image.shape[0]),
+        'originalWidth': int(original_w), 'originalHeight': int(original_h),
+        'perspectiveCorrected': bool(perspective), 'deskewDegrees': round(skew, 2),
+        'variants': variants
+    }))
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception as error:
+        import traceback
+        traceback.print_exc(file=sys.stderr)
+        print(json.dumps({'error': str(error)}))
+        sys.exit(1)

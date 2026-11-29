@@ -1,0 +1,1342 @@
+[
+  {
+    "text": "TIMDR",
+    "confidence": 0.7820212841033936,
+    "box": {
+      "left": 72,
+      "top": 0,
+      "width": 37,
+      "height": 9
+    }
+  },
+  {
+    "text": "BEKASI",
+    "confidence": 0.9993802905082703,
+    "box": {
+      "left": 23,
+      "top": 0,
+      "width": 45,
+      "height": 11
+    }
+  },
+  {
+    "text": "82615039",
+    "confidence": 0.9998939037322998,
+    "box": {
+      "left": 143,
+      "top": 2,
+      "width": 54,
+      "height": 16
+    }
+  },
+  {
+    "text": "82615322",
+    "confidence": 0.9995478987693787,
+    "box": {
+      "left": 70,
+      "top": 4,
+      "width": 60,
+      "height": 17
+    }
+  },
+  {
+    "text": "Telp",
+    "confidence": 0.9980102777481079,
+    "box": {
+      "left": 22,
+      "top": 9,
+      "width": 35,
+      "height": 14
+    }
+  },
+  {
+    "text": "No:00018",
+    "confidence": 0.9998419284820557,
+    "box": {
+      "left": 229,
+      "top": 27,
+      "width": 57,
+      "height": 18
+    }
+  },
+  {
+    "text": "04",
+    "confidence": 0.999630331993103,
+    "box": {
+      "left": 193,
+      "top": 34,
+      "width": 15,
+      "height": 12
+    }
+  },
+  {
+    "text": "712",
+    "confidence": 0.9999812245368958,
+    "box": {
+      "left": 161,
+      "top": 35,
+      "width": 24,
+      "height": 12
+    }
+  },
+  {
+    "text": "11-05-19 (08:35:01)",
+    "confidence": 0.9931541085243225,
+    "box": {
+      "left": 21,
+      "top": 34,
+      "width": 133,
+      "height": 19
+    }
+  },
+  {
+    "text": "TOTAL",
+    "confidence": 0.9999799728393555,
+    "box": {
+      "left": 249,
+      "top": 41,
+      "width": 37,
+      "height": 15
+    }
+  },
+  {
+    "text": "HARGA",
+    "confidence": 0.9999022483825684,
+    "box": {
+      "left": 190,
+      "top": 41,
+      "width": 38,
+      "height": 18
+    }
+  },
+  {
+    "text": "QTY",
+    "confidence": 0.9192240834236145,
+    "box": {
+      "left": 149,
+      "top": 45,
+      "width": 23,
+      "height": 15
+    }
+  },
+  {
+    "text": "DESKRIPSI",
+    "confidence": 0.9992020130157471,
+    "box": {
+      "left": 20,
+      "top": 47,
+      "width": 67,
+      "height": 19
+    }
+  },
+  {
+    "text": "EWEEEH",
+    "confidence": 0.209894597530365,
+    "box": {
+      "left": 247,
+      "top": 53,
+      "width": 38,
+      "height": 11
+    }
+  },
+  {
+    "text": "14.290",
+    "confidence": 0.9472000598907471,
+    "box": {
+      "left": 243,
+      "top": 61,
+      "width": 43,
+      "height": 18
+    }
+  },
+  {
+    "text": "14,290",
+    "confidence": 0.9252774715423584,
+    "box": {
+      "left": 178,
+      "top": 64,
+      "width": 44,
+      "height": 18
+    }
+  },
+  {
+    "text": "1",
+    "confidence": 0.9985733032226562,
+    "box": {
+      "left": 162,
+      "top": 69,
+      "width": 9,
+      "height": 10
+    }
+  },
+  {
+    "text": "SM AY&SY1",
+    "confidence": 0.9977297186851501,
+    "box": {
+      "left": 73,
+      "top": 66,
+      "width": 67,
+      "height": 18
+    }
+  },
+  {
+    "text": "PROMINA",
+    "confidence": 0.9999228119850159,
+    "box": {
+      "left": 20,
+      "top": 69,
+      "width": 55,
+      "height": 18
+    }
+  },
+  {
+    "text": "15.290",
+    "confidence": 0.9780781865119934,
+    "box": {
+      "left": 243,
+      "top": 73,
+      "width": 44,
+      "height": 18
+    }
+  },
+  {
+    "text": "15,290",
+    "confidence": 0.9517777562141418,
+    "box": {
+      "left": 178,
+      "top": 75,
+      "width": 45,
+      "height": 18
+    }
+  },
+  {
+    "text": "1",
+    "confidence": 0.9999486207962036,
+    "box": {
+      "left": 162,
+      "top": 80,
+      "width": 9,
+      "height": 10
+    }
+  },
+  {
+    "text": "PROMINA BB6 C/MUS",
+    "confidence": 0.994244396686554,
+    "box": {
+      "left": 19,
+      "top": 77,
+      "width": 121,
+      "height": 19
+    }
+  },
+  {
+    "text": "490",
+    "confidence": 0.9999502301216125,
+    "box": {
+      "left": 262,
+      "top": 87,
+      "width": 24,
+      "height": 12
+    }
+  },
+  {
+    "text": "6,",
+    "confidence": 0.7663075923919678,
+    "box": {
+      "left": 249,
+      "top": 87,
+      "width": 16,
+      "height": 13
+    }
+  },
+  {
+    "text": "6,490",
+    "confidence": 0.9998220205307007,
+    "box": {
+      "left": 183,
+      "top": 86,
+      "width": 41,
+      "height": 18
+    }
+  },
+  {
+    "text": "YEOS GRASS JELY/D",
+    "confidence": 0.9924440979957581,
+    "box": {
+      "left": 20,
+      "top": 87,
+      "width": 120,
+      "height": 19
+    }
+  },
+  {
+    "text": "14.290",
+    "confidence": 0.9506050944328308,
+    "box": {
+      "left": 244,
+      "top": 96,
+      "width": 43,
+      "height": 18
+    }
+  },
+  {
+    "text": "14.290",
+    "confidence": 0.9638423919677734,
+    "box": {
+      "left": 180,
+      "top": 99,
+      "width": 44,
+      "height": 15
+    }
+  },
+  {
+    "text": "MONDE BOROMON6X20",
+    "confidence": 0.9700379967689514,
+    "box": {
+      "left": 20,
+      "top": 98,
+      "width": 120,
+      "height": 18
+    }
+  },
+  {
+    "text": "26,900",
+    "confidence": 0.9996811747550964,
+    "box": {
+      "left": 246,
+      "top": 110,
+      "width": 41,
+      "height": 14
+    }
+  },
+  {
+    "text": "BETADINE H/W H&AV",
+    "confidence": 0.9818394780158997,
+    "box": {
+      "left": 19,
+      "top": 109,
+      "width": 121,
+      "height": 18
+    }
+  },
+  {
+    "text": "26,900",
+    "confidence": 0.9992818236351013,
+    "box": {
+      "left": 180,
+      "top": 111,
+      "width": 44,
+      "height": 14
+    }
+  },
+  {
+    "text": "10,990",
+    "confidence": 0.9696385860443115,
+    "box": {
+      "left": 246,
+      "top": 121,
+      "width": 41,
+      "height": 14
+    }
+  },
+  {
+    "text": "PEPSODENT PASTA/G",
+    "confidence": 0.9995341300964355,
+    "box": {
+      "left": 19,
+      "top": 120,
+      "width": 122,
+      "height": 17
+    }
+  },
+  {
+    "text": "10,990",
+    "confidence": 0.993818461894989,
+    "box": {
+      "left": 181,
+      "top": 122,
+      "width": 43,
+      "height": 14
+    }
+  },
+  {
+    "text": "12,490",
+    "confidence": 0.999119222164154,
+    "box": {
+      "left": 244,
+      "top": 129,
+      "width": 43,
+      "height": 18
+    }
+  },
+  {
+    "text": "F/BOYS",
+    "confidence": 0.9969014525413513,
+    "box": {
+      "left": 94,
+      "top": 133,
+      "width": 46,
+      "height": 11
+    }
+  },
+  {
+    "text": "12.490",
+    "confidence": 0.9254459738731384,
+    "box": {
+      "left": 181,
+      "top": 133,
+      "width": 43,
+      "height": 14
+    }
+  },
+  {
+    "text": "KINDER",
+    "confidence": 0.9999794960021973,
+    "box": {
+      "left": 22,
+      "top": 135,
+      "width": 45,
+      "height": 11
+    }
+  },
+  {
+    "text": "JOY",
+    "confidence": 0.9977788329124451,
+    "box": {
+      "left": 68,
+      "top": 135,
+      "width": 25,
+      "height": 11
+    }
+  },
+  {
+    "text": "12,490",
+    "confidence": 0.9977633357048035,
+    "box": {
+      "left": 244,
+      "top": 141,
+      "width": 43,
+      "height": 18
+    }
+  },
+  {
+    "text": "F/GIRL",
+    "confidence": 0.9995844960212708,
+    "box": {
+      "left": 95,
+      "top": 145,
+      "width": 43,
+      "height": 11
+    }
+  },
+  {
+    "text": "KINDER",
+    "confidence": 0.9999492764472961,
+    "box": {
+      "left": 22,
+      "top": 144,
+      "width": 47,
+      "height": 14
+    }
+  },
+  {
+    "text": "JOY",
+    "confidence": 0.9890038371086121,
+    "box": {
+      "left": 65,
+      "top": 144,
+      "width": 30,
+      "height": 14
+    }
+  },
+  {
+    "text": "12,490",
+    "confidence": 0.9420254826545715,
+    "box": {
+      "left": 181,
+      "top": 144,
+      "width": 43,
+      "height": 14
+    }
+  },
+  {
+    "text": "Is",
+    "confidence": 0.22448702156543732,
+    "box": {
+      "left": 163,
+      "top": 145,
+      "width": 8,
+      "height": 22
+    }
+  },
+  {
+    "text": "BANGO KECAP MANIS",
+    "confidence": 0.9859440922737122,
+    "box": {
+      "left": 20,
+      "top": 153,
+      "width": 121,
+      "height": 15
+    }
+  },
+  {
+    "text": "16,990",
+    "confidence": 0.9984535574913025,
+    "box": {
+      "left": 182,
+      "top": 154,
+      "width": 43,
+      "height": 14
+    }
+  },
+  {
+    "text": "16,990",
+    "confidence": 0.9991752505302429,
+    "box": {
+      "left": 245,
+      "top": 154,
+      "width": 42,
+      "height": 15
+    }
+  },
+  {
+    "text": "GRASS JELY/D",
+    "confidence": 0.9979715347290039,
+    "box": {
+      "left": 53,
+      "top": 164,
+      "width": 88,
+      "height": 15
+    }
+  },
+  {
+    "text": "YEOS",
+    "confidence": 0.9996263384819031,
+    "box": {
+      "left": 22,
+      "top": 165,
+      "width": 32,
+      "height": 14
+    }
+  },
+  {
+    "text": "1",
+    "confidence": 0.9918727278709412,
+    "box": {
+      "left": 164,
+      "top": 167,
+      "width": 7,
+      "height": 11
+    }
+  },
+  {
+    "text": "6,490",
+    "confidence": 0.9650780558586121,
+    "box": {
+      "left": 186,
+      "top": 166,
+      "width": 38,
+      "height": 14
+    }
+  },
+  {
+    "text": "6,490",
+    "confidence": 0.9937531352043152,
+    "box": {
+      "left": 248,
+      "top": 166,
+      "width": 39,
+      "height": 14
+    }
+  },
+  {
+    "text": "MILO",
+    "confidence": 0.9999511241912842,
+    "box": {
+      "left": 22,
+      "top": 176,
+      "width": 32,
+      "height": 14
+    }
+  },
+  {
+    "text": "RTD115",
+    "confidence": 0.9726212620735168,
+    "box": {
+      "left": 54,
+      "top": 176,
+      "width": 47,
+      "height": 14
+    }
+  },
+  {
+    "text": "2,490",
+    "confidence": 0.999010443687439,
+    "box": {
+      "left": 186,
+      "top": 176,
+      "width": 38,
+      "height": 14
+    }
+  },
+  {
+    "text": "4,980",
+    "confidence": 0.9916154742240906,
+    "box": {
+      "left": 248,
+      "top": 177,
+      "width": 38,
+      "height": 14
+    }
+  },
+  {
+    "text": "21",
+    "confidence": 0.8956758975982666,
+    "box": {
+      "left": 162,
+      "top": 176,
+      "width": 11,
+      "height": 24
+    }
+  },
+  {
+    "text": "M/POTATO ML",
+    "confidence": 0.9808813333511353,
+    "box": {
+      "left": 59,
+      "top": 185,
+      "width": 80,
+      "height": 15
+    }
+  },
+  {
+    "text": "ENGEL",
+    "confidence": 0.9999493360519409,
+    "box": {
+      "left": 22,
+      "top": 188,
+      "width": 35,
+      "height": 11
+    }
+  },
+  {
+    "text": "11,990",
+    "confidence": 0.9446924328804016,
+    "box": {
+      "left": 182,
+      "top": 186,
+      "width": 42,
+      "height": 15
+    }
+  },
+  {
+    "text": "11,990",
+    "confidence": 0.9547008872032166,
+    "box": {
+      "left": 243,
+      "top": 185,
+      "width": 44,
+      "height": 17
+    }
+  },
+  {
+    "text": "M/SUKA SUP AYAM55",
+    "confidence": 0.9996935725212097,
+    "box": {
+      "left": 20,
+      "top": 196,
+      "width": 120,
+      "height": 15
+    }
+  },
+  {
+    "text": "1",
+    "confidence": 0.9990097284317017,
+    "box": {
+      "left": 163,
+      "top": 198,
+      "width": 9,
+      "height": 11
+    }
+  },
+  {
+    "text": "7,790",
+    "confidence": 0.9880464673042297,
+    "box": {
+      "left": 186,
+      "top": 195,
+      "width": 38,
+      "height": 17
+    }
+  },
+  {
+    "text": "7,790",
+    "confidence": 0.963886559009552,
+    "box": {
+      "left": 247,
+      "top": 198,
+      "width": 40,
+      "height": 14
+    }
+  },
+  {
+    "text": "5.090",
+    "confidence": 0.9311991930007935,
+    "box": {
+      "left": 186,
+      "top": 205,
+      "width": 38,
+      "height": 18
+    }
+  },
+  {
+    "text": "LA FONTE MACA AY4",
+    "confidence": 0.9926202297210693,
+    "box": {
+      "left": 20,
+      "top": 207,
+      "width": 120,
+      "height": 15
+    }
+  },
+  {
+    "text": "2",
+    "confidence": 0.9999934434890747,
+    "box": {
+      "left": 163,
+      "top": 209,
+      "width": 9,
+      "height": 12
+    }
+  },
+  {
+    "text": "10,180",
+    "confidence": 0.9935297966003418,
+    "box": {
+      "left": 244,
+      "top": 209,
+      "width": 42,
+      "height": 14
+    }
+  },
+  {
+    "text": "SUP AYAM55",
+    "confidence": 0.999056339263916,
+    "box": {
+      "left": 63,
+      "top": 217,
+      "width": 77,
+      "height": 15
+    }
+  },
+  {
+    "text": "7,790",
+    "confidence": 0.9960250854492188,
+    "box": {
+      "left": 187,
+      "top": 218,
+      "width": 38,
+      "height": 15
+    }
+  },
+  {
+    "text": "M/SUKA",
+    "confidence": 0.9999048709869385,
+    "box": {
+      "left": 22,
+      "top": 219,
+      "width": 48,
+      "height": 14
+    }
+  },
+  {
+    "text": "7,790",
+    "confidence": 0.8973102569580078,
+    "box": {
+      "left": 247,
+      "top": 218,
+      "width": 39,
+      "height": 17
+    }
+  },
+  {
+    "text": "PRONAS CLS C/B CH",
+    "confidence": 0.9997891783714294,
+    "box": {
+      "left": 20,
+      "top": 228,
+      "width": 121,
+      "height": 16
+    }
+  },
+  {
+    "text": "1",
+    "confidence": 0.9949376583099365,
+    "box": {
+      "left": 163,
+      "top": 231,
+      "width": 9,
+      "height": 11
+    }
+  },
+  {
+    "text": "5,990",
+    "confidence": 0.9962390661239624,
+    "box": {
+      "left": 187,
+      "top": 229,
+      "width": 37,
+      "height": 15
+    }
+  },
+  {
+    "text": "5,990",
+    "confidence": 0.9978325963020325,
+    "box": {
+      "left": 247,
+      "top": 229,
+      "width": 39,
+      "height": 17
+    }
+  },
+  {
+    "text": "MILO RTD115",
+    "confidence": 0.9935163855552673,
+    "box": {
+      "left": 21,
+      "top": 240,
+      "width": 80,
+      "height": 14
+    }
+  },
+  {
+    "text": "2",
+    "confidence": 0.9997538924217224,
+    "box": {
+      "left": 162,
+      "top": 240,
+      "width": 12,
+      "height": 15
+    }
+  },
+  {
+    "text": "2,490",
+    "confidence": 0.9946586489677429,
+    "box": {
+      "left": 187,
+      "top": 240,
+      "width": 37,
+      "height": 15
+    }
+  },
+  {
+    "text": "4.980",
+    "confidence": 0.9129173159599304,
+    "box": {
+      "left": 247,
+      "top": 240,
+      "width": 39,
+      "height": 17
+    }
+  },
+  {
+    "text": "GILLET.FOAMY LMN/",
+    "confidence": 0.9938833713531494,
+    "box": {
+      "left": 20,
+      "top": 250,
+      "width": 120,
+      "height": 15
+    }
+  },
+  {
+    "text": "20,990",
+    "confidence": 0.9657022953033447,
+    "box": {
+      "left": 182,
+      "top": 252,
+      "width": 42,
+      "height": 14
+    }
+  },
+  {
+    "text": "20,990",
+    "confidence": 0.9500581622123718,
+    "box": {
+      "left": 242,
+      "top": 250,
+      "width": 44,
+      "height": 18
+    }
+  },
+  {
+    "text": "HI LO GOLD CHO500",
+    "confidence": 0.9757273197174072,
+    "box": {
+      "left": 20,
+      "top": 261,
+      "width": 119,
+      "height": 15
+    }
+  },
+  {
+    "text": "67,990",
+    "confidence": 0.9965816140174866,
+    "box": {
+      "left": 181,
+      "top": 262,
+      "width": 43,
+      "height": 14
+    }
+  },
+  {
+    "text": "67,990",
+    "confidence": 0.9913999438285828,
+    "box": {
+      "left": 242,
+      "top": 260,
+      "width": 44,
+      "height": 18
+    }
+  },
+  {
+    "text": "1",
+    "confidence": 0.9636103510856628,
+    "box": {
+      "left": 165,
+      "top": 266,
+      "width": 6,
+      "height": 9
+    }
+  },
+  {
+    "text": "ABON/S PDS",
+    "confidence": 0.9996040463447571,
+    "box": {
+      "left": 64,
+      "top": 274,
+      "width": 75,
+      "height": 12
+    }
+  },
+  {
+    "text": "29,990",
+    "confidence": 0.9995633959770203,
+    "box": {
+      "left": 242,
+      "top": 271,
+      "width": 44,
+      "height": 18
+    }
+  },
+  {
+    "text": "PRONAS",
+    "confidence": 0.999955415725708,
+    "box": {
+      "left": 22,
+      "top": 275,
+      "width": 45,
+      "height": 11
+    }
+  },
+  {
+    "text": "29,990",
+    "confidence": 0.9984572529792786,
+    "box": {
+      "left": 181,
+      "top": 273,
+      "width": 42,
+      "height": 15
+    }
+  },
+  {
+    "text": "PRONAS",
+    "confidence": 0.9999363422393799,
+    "box": {
+      "left": 21,
+      "top": 284,
+      "width": 46,
+      "height": 14
+    }
+  },
+  {
+    "text": "ABON/S ORI",
+    "confidence": 0.9997655749320984,
+    "box": {
+      "left": 67,
+      "top": 284,
+      "width": 72,
+      "height": 14
+    }
+  },
+  {
+    "text": "29,990",
+    "confidence": 0.9911647439002991,
+    "box": {
+      "left": 181,
+      "top": 284,
+      "width": 43,
+      "height": 14
+    }
+  },
+  {
+    "text": "29,990",
+    "confidence": 0.9946900010108948,
+    "box": {
+      "left": 242,
+      "top": 282,
+      "width": 44,
+      "height": 18
+    }
+  },
+  {
+    "text": "5,990",
+    "confidence": 0.9844001531600952,
+    "box": {
+      "left": 186,
+      "top": 294,
+      "width": 38,
+      "height": 14
+    }
+  },
+  {
+    "text": "5,990",
+    "confidence": 0.9764505624771118,
+    "box": {
+      "left": 246,
+      "top": 292,
+      "width": 40,
+      "height": 18
+    }
+  },
+  {
+    "text": "CLS C/B CH",
+    "confidence": 0.9965306520462036,
+    "box": {
+      "left": 67,
+      "top": 295,
+      "width": 72,
+      "height": 14
+    }
+  },
+  {
+    "text": "PRONAS",
+    "confidence": 0.9999726414680481,
+    "box": {
+      "left": 22,
+      "top": 297,
+      "width": 44,
+      "height": 11
+    }
+  },
+  {
+    "text": "13",
+    "confidence": 0.9862022399902344,
+    "box": {
+      "left": 161,
+      "top": 295,
+      "width": 11,
+      "height": 25
+    }
+  },
+  {
+    "text": "17,970",
+    "confidence": 0.9998052716255188,
+    "box": {
+      "left": 242,
+      "top": 303,
+      "width": 44,
+      "height": 18
+    }
+  },
+  {
+    "text": "5.990",
+    "confidence": 0.9243224263191223,
+    "box": {
+      "left": 185,
+      "top": 303,
+      "width": 40,
+      "height": 19
+    }
+  },
+  {
+    "text": "PRONAS CLS C/B CH",
+    "confidence": 0.9998301267623901,
+    "box": {
+      "left": 21,
+      "top": 306,
+      "width": 118,
+      "height": 15
+    }
+  },
+  {
+    "text": "11.890",
+    "confidence": 0.9199531078338623,
+    "box": {
+      "left": 181,
+      "top": 317,
+      "width": 43,
+      "height": 14
+    }
+  },
+  {
+    "text": "11,890",
+    "confidence": 0.9965456128120422,
+    "box": {
+      "left": 244,
+      "top": 317,
+      "width": 42,
+      "height": 14
+    }
+  },
+  {
+    "text": "CIP CORNED BEEF12",
+    "confidence": 0.9999369382858276,
+    "box": {
+      "left": 19,
+      "top": 316,
+      "width": 120,
+      "height": 17
+    }
+  },
+  {
+    "text": "1",
+    "confidence": 0.9908933639526367,
+    "box": {
+      "left": 163,
+      "top": 319,
+      "width": 8,
+      "height": 12
+    }
+  },
+  {
+    "text": "25,090",
+    "confidence": 0.9431690573692322,
+    "box": {
+      "left": 244,
+      "top": 327,
+      "width": 42,
+      "height": 14
+    }
+  },
+  {
+    "text": "25,090",
+    "confidence": 0.9948428273200989,
+    "box": {
+      "left": 181,
+      "top": 328,
+      "width": 43,
+      "height": 14
+    }
+  },
+  {
+    "text": "RINSO MATIC T/LOA",
+    "confidence": 0.9742108583450317,
+    "box": {
+      "left": 19,
+      "top": 326,
+      "width": 120,
+      "height": 19
+    }
+  },
+  {
+    "text": "11",
+    "confidence": 0.893347978591919,
+    "box": {
+      "left": 161,
+      "top": 328,
+      "width": 11,
+      "height": 25
+    }
+  },
+  {
+    "text": "22.590",
+    "confidence": 0.9475061297416687,
+    "box": {
+      "left": 244,
+      "top": 337,
+      "width": 42,
+      "height": 14
+    }
+  },
+  {
+    "text": "22,590",
+    "confidence": 0.9997515678405762,
+    "box": {
+      "left": 181,
+      "top": 338,
+      "width": 44,
+      "height": 15
+    }
+  },
+  {
+    "text": "LUX B/W SOFT ROSE",
+    "confidence": 0.9997403621673584,
+    "box": {
+      "left": 21,
+      "top": 340,
+      "width": 118,
+      "height": 14
+    }
+  },
+  {
+    "text": "27,890",
+    "confidence": 0.9994353652000427,
+    "box": {
+      "left": 244,
+      "top": 348,
+      "width": 41,
+      "height": 14
+    }
+  },
+  {
+    "text": "890",
+    "confidence": 0.9992983937263489,
+    "box": {
+      "left": 196,
+      "top": 350,
+      "width": 28,
+      "height": 11
+    }
+  },
+  {
+    "text": "1",
+    "confidence": 0.9990204572677612,
+    "box": {
+      "left": 162,
+      "top": 350,
+      "width": 9,
+      "height": 12
+    }
+  },
+  {
+    "text": "27",
+    "confidence": 0.9999969005584717,
+    "box": {
+      "left": 182,
+      "top": 350,
+      "width": 17,
+      "height": 12
+    }
+  },
+  {
+    "text": "KONS.F/PINK",
+    "confidence": 0.998142421245575,
+    "box": {
+      "left": 57,
+      "top": 350,
+      "width": 82,
+      "height": 15
+    }
+  },
+  {
+    "text": "DOWNY",
+    "confidence": 0.9998677372932434,
+    "box": {
+      "left": 22,
+      "top": 352,
+      "width": 41,
+      "height": 14
+    }
+  },
+  {
+    "text": "400",
+    "confidence": 0.9999874234199524,
+    "box": {
+      "left": 263,
+      "top": 359,
+      "width": 21,
+      "height": 12
+    }
+  },
+  {
+    "text": "200",
+    "confidence": 0.9999911785125732,
+    "box": {
+      "left": 201,
+      "top": 360,
+      "width": 23,
+      "height": 12
+    }
+  },
+  {
+    "text": "2",
+    "confidence": 0.999996542930603,
+    "box": {
+      "left": 162,
+      "top": 361,
+      "width": 10,
+      "height": 11
+    }
+  },
+  {
+    "text": "PLASTIC SHOP.BAG2",
+    "confidence": 0.9958147406578064,
+    "box": {
+      "left": 20,
+      "top": 360,
+      "width": 121,
+      "height": 18
+    }
+  },
+  {
+    "text": "451,190",
+    "confidence": 0.996972382068634,
+    "box": {
+      "left": 239,
+      "top": 379,
+      "width": 44,
+      "height": 11
+    }
+  },
+  {
+    "text": "(Termasuk PPN)",
+    "confidence": 0.9979262351989746,
+    "box": {
+      "left": 89,
+      "top": 378,
+      "width": 96,
+      "height": 20
+    }
+  },
+  {
+    "text": "Total",
+    "confidence": 0.9998356103897095,
+    "box": {
+      "left": 44,
+      "top": 383,
+      "width": 40,
+      "height": 17
+    }
+  },
+  {
+    "text": "Sub",
+    "confidence": 0.9998243451118469,
+    "box": {
+      "left": 22,
+      "top": 386,
+      "width": 29,
+      "height": 15
+    }
+  },
+  {
+    "text": "451,190",
+    "confidence": 0.999302327632904,
+    "box": {
+      "left": 239,
+      "top": 398,
+      "width": 44,
+      "height": 11
+    }
+  },
+  {
+    "text": "can-BCA (DEBIT)",
+    "confidence": 0.9656410813331604,
+    "box": {
+      "left": 74,
+      "top": 400,
+      "width": 98,
+      "height": 18
+    }
+  }
+]

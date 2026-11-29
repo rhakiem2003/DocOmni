@@ -1,0 +1,555 @@
+const { createWorker } = require('tesseract.js');
+const { preprocessImage, cropAndScaleImages } = require('./image-preprocessing-engine');
+const { recognizeWithPaddle, paddleStatus } = require('./paddle-ocr-engine');
+const { auditOcrText } = require('./ocr-language-audit');
+const { analyzeReceipt } = require('./receipt-understanding');
+
+let tesseractWorkerPromise = null;
+let tesseractIdleTimer = null;
+let recognitionQueue = Promise.resolve();
+
+async function getTesseractWorker() {
+  if (!tesseractWorkerPromise) {
+    tesseractWorkerPromise = createWorker('eng+ind').catch(error => {
+      tesseractWorkerPromise = null;
+      throw error;
+    });
+  }
+  if (tesseractIdleTimer) clearTimeout(tesseractIdleTimer);
+  return tesseractWorkerPromise;
+}
+
+function scheduleTesseractWorkerRelease(worker) {
+  if (tesseractIdleTimer) clearTimeout(tesseractIdleTimer);
+  tesseractIdleTimer = setTimeout(async () => {
+    if (tesseractWorkerPromise) {
+      const current = tesseractWorkerPromise;
+      tesseractWorkerPromise = null;
+      try { const active = await current; if (active === worker) await active.terminate(); } catch {}
+    }
+  }, 20000);
+  tesseractIdleTimer.unref?.();
+}
+
+function normalizeOcrText(value) {
+  return String(value || '').replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+    .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+function scoreRecognition(data) {
+  const text = normalizeOcrText(data.text);
+  const words = Array.isArray(data.words) ? data.words.filter(word => String(word.text || '').trim()) : [];
+  const confidences = words.map(word => Number(word.confidence)).filter(Number.isFinite);
+  const wordConfidence = confidences.length ? confidences.reduce((sum, value) => sum + value, 0) / confidences.length : Number(data.confidence) || 0;
+  const useful = (text.match(/[\p{L}\p{N}]/gu) || []).length;
+  if (useful < 4) return 0;
+  const usefulRatio = useful / Math.max(1, text.length);
+  const lineCount = text.split('\n').filter(line => line.trim()).length;
+  return (Number(data.confidence) || 0) * 0.62 + wordConfidence * 0.22 +
+    Math.min(8, useful / 18) + Math.min(3, lineCount * 0.25) + Math.min(3, usefulRatio * 4);
+}
+function shouldRetryRecognition(first, receiptMode = false, receiptScore = null) {
+  if (!first) return true;
+  const text = normalizeOcrText(first.text);
+  const confidence = Number(first.confidence) || 0;
+  const nearEmpty = text.length < 8;
+  const shortAndUncertain = text.length < 24 && confidence < 60;
+  const lowConfidence = confidence < 42;
+  const incompleteReceipt = receiptMode && (receiptScore?.itemLines || 0) < 2;
+  return nearEmpty || shortAndUncertain || lowConfidence || incompleteReceipt;
+}
+function isReceiptLike(text) {
+  const value = String(text || '');
+  const hasTotal = /\b(grand\s*total|total)\b/i.test(value);
+  const hasSubtotal = /\b(sub\s*total|subtotal)\b/i.test(value);
+  const hasTaxOrService = /\b(tax|ppn|vat|gst|pb\s*1|service|serv\.)\b/i.test(value);
+  const hasReceiptContext = /\b(guest|table|gratuity|server|dine\s*in|thank\s*you)\b/i.test(value);
+  const hasSeveralItemRows = value.split(/\r?\n/).filter(line => /^[ \t]*(?:\d{1,2}\s+)?[A-Za-z][A-Za-z '&().-]{2,}[ \t]+\$?\d[\d.,]*[ \t]*$/.test(line)).length >= 2;
+  const hasMoney = /\d[\d.,]{1,}/.test(value);
+  // A generic invoice title such as "INVOICE TOTAL 12345" is not enough evidence of a receipt.
+  return hasMoney && hasTotal && ((hasSubtotal && hasTaxOrService) || hasReceiptContext || hasSeveralItemRows);
+}
+function shouldRunPaddle(options = {}) {
+  if (options.enabled === false) return false;
+  const confidence = Number(options.confidence) || 0;
+  const text = normalizeOcrText(options.text);
+  const receipt = isReceiptLike(text);
+  const structure = options.receiptScore || (receipt ? receiptStructureScore(text, confidence) : null);
+  const arithmetic = options.arithmeticCheck || (receipt ? analyzeReceipt(text).arithmeticCheck : null);
+
+  if (options.speedMode === true) {
+    return confidence < 72 || (receipt && (structure?.itemLines || 0) < 2);
+  }
+  if (confidence < 82) return true;
+  if (!receipt && text.length < 160) return true;
+  if (!receipt) return confidence < 90 || text.length < 500;
+
+  const signals = structure?.completenessSignals || {};
+  const allPaymentLabels = ['subtotal', 'total', 'tax', 'service'].every(key => signals[key] === true);
+  const observedArithmetic = arithmetic?.checked === true &&
+    arithmetic.matches === true &&
+    arithmetic.basis !== 'includes-inferred-tax' &&
+    arithmetic.taxValueOrigin !== 'arithmetic-analysis';
+  const cleanText = !(structure?.noiseLines || structure?.foreignScriptNoiseLines);
+  return (structure?.itemLines || 0) < 3 || !allPaymentLabels || !observedArithmetic || !cleanText;
+}
+function groupTsvWordLines(tsv) {
+  const words = [];
+  for (const line of String(tsv || '').split(/\r?\n/).slice(1)) {
+    const parts = line.split('\t');
+    if (parts.length < 12 || Number(parts[0]) !== 5 || !String(parts[11] || '').trim()) continue;
+    const word = { left: Number(parts[6]), top: Number(parts[7]), width: Number(parts[8]), height: Number(parts[9]), confidence: Number(parts[10]) || 0, text: String(parts[11]).trim() };
+    if ([word.left, word.top, word.width, word.height].every(Number.isFinite)) words.push(word);
+  }
+  const rows = [];
+  for (const word of words.sort((a, b) => (a.top + a.height / 2) - (b.top + b.height / 2) || a.left - b.left)) {
+    const center = word.top + word.height / 2;
+    let row = rows.find(item => Math.abs(item.center - center) <= Math.max(12, word.height * 0.55, item.tolerance));
+    if (!row) rows.push(row = { center, tolerance: Math.max(12, word.height * 0.55), words: [] });
+    row.words.push(word);
+    row.center = row.words.reduce((sum, item) => sum + item.top + item.height / 2, 0) / row.words.length;
+  }
+  return rows.sort((a, b) => a.center - b.center).map(row => {
+    row.words.sort((a, b) => a.left - b.left);
+    return { ...row, text: row.words.map(word => word.text).join(' ') };
+  });
+}
+async function refineReceiptItemLines(worker, candidateResult, baseText, originalBuffer, preprocessingMetadata, options = {}) {
+  const rows = groupTsvWordLines(candidateResult?.result?.data?.tsv);
+  const guest = rows.find(row => /guest/i.test(row.text));
+  const subtotal = rows.find(row => /sub\s*total|subtotal/i.test(row.text));
+  if (!guest || !subtotal || subtotal.center <= guest.center) {
+    return { text: baseText, refinements: [], cropMetrics: { cropRequests: 0, cropProcessCount: 0, cropDurationMs: 0, regionOcrDurationMs: 0 } };
+  }
+  const currentLines = baseText.split('\n');
+  const guestIndex = currentLines.findIndex(line => /guest/i.test(line));
+  const subtotalIndex = currentLines.findIndex(line => /sub\s*total|subtotal/i.test(line));
+  const itemLineIndices = currentLines.map((line, index) => ({ line, index }))
+    .filter(item => item.index > guestIndex && item.index < subtotalIndex && /[A-Za-z]/.test(item.line) && /\d[\d.,]*\s*$/.test(item.line))
+    .map(item => item.index);
+  const refinements = [];
+  const cropJobs = [];
+  const candidateRows = rows.filter(item => item.center > guest.center && item.center < subtotal.center);
+  const maxRefinements = Math.max(1, Number(options.maxRefinements) || 24);
+  let itemOrdinal = 0;
+  for (const [rowOrdinal, row] of candidateRows.entries()) {
+    const rowNumber = rowOrdinal + 1;
+    if (rowOrdinal >= maxRefinements) {
+      refinements.push({
+        rowIndex: rowNumber, sourceLine: row.text, refinedText: null, confidence: null,
+        accepted: false, deferred: true,
+        reason: 'Melebihi batas pembacaan ulang ' + maxRefinements + ' baris pada satu dokumen; bukti OCR awal dipertahankan dan baris ini perlu ditinjau.'
+      });
+      continue;
+    }
+    const words = row.words;
+    const amountWord = [...words].reverse().find(word => /^[0-9][0-9.,]*$/.test(word.text));
+    if (!amountWord) continue;
+    const labelWords = words.slice(0, words.lastIndexOf(amountWord));
+    if (!labelWords.some(word => /[A-Za-z]/.test(word.text))) continue;
+    const rowIndex = itemOrdinal++;
+    const targetIndex = itemLineIndices[rowIndex];
+    const original = targetIndex == null ? '' : currentLines[targetIndex];
+    const sourceLabel = row.text.replace(amountWord.text, '').trim();
+    const normalizeLabel = value => String(value || '').replace(/^\s*\d{1,2}\s+/, '').replace(/\s+/g, ' ').replace(/[|!,'~]/g, '').trim().toLowerCase();
+    if (normalizeLabel(sourceLabel) === normalizeLabel(original.replace(amountWord.text, ''))) {
+      refinements.push({ rowIndex: rowIndex + 1, sourceLine: row.text, refinedText: sourceLabel, confidence: null, amount: amountWord.text, accepted: true, skipped: true, reason: 'Dua tampilan OCR sudah sepakat; tidak perlu pembacaan ulang.' });
+      continue;
+    }
+
+    const left = Math.max(0, Math.min(...labelWords.map(word => word.left)) - 30);
+    const top = Math.max(0, Math.min(...labelWords.map(word => word.top)) - 8);
+    const amountLeft = amountWord.left;
+    const labelRight = Math.max(...labelWords.map(word => word.left + word.width));
+    const right = amountLeft > labelRight + 80 ? amountLeft - 35 : labelRight + 12;
+    const bottom = Math.max(...labelWords.map(word => word.top + word.height)) + 8;
+    const rectangle = { left, top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) };
+
+    let cropSource = candidateResult.candidate.buffer;
+    let cropRectangle = rectangle;
+    let cropScale = 2;
+    const meta = preprocessingMetadata || {};
+    const imageWidth = Number(meta.width), imageHeight = Number(meta.height);
+    const originalWidth = Number(meta.originalWidth), originalHeight = Number(meta.originalHeight);
+    if (originalBuffer && !meta.perspectiveCorrected && imageWidth > 0 && imageHeight > 0 &&
+        originalWidth > 0 && originalHeight > 0 && candidateResult.variant.startsWith('receipt-center-crop')) {
+      const candidateHeight = candidateResult.candidate.buffer.readUInt32BE(20);
+      const candidateScale = candidateHeight / imageHeight;
+      const xOffset = imageWidth * 0.14;
+      cropRectangle = {
+        left: Math.round((rectangle.left / candidateScale + xOffset) * originalWidth / imageWidth),
+        top: Math.round((rectangle.top / candidateScale) * originalHeight / imageHeight),
+        width: Math.round((rectangle.width / candidateScale) * originalWidth / imageWidth),
+        height: Math.round((rectangle.height / candidateScale) * originalHeight / imageHeight)
+      };
+      cropSource = originalBuffer;
+      cropScale = 6;
+    }
+    cropJobs.push({
+      rowIndex: rowIndex + 1, sourceLine: row.text, original, targetIndex,
+      sourceLabel, amount: amountWord.text, rectangle, cropRectangle, cropScale, cropSource
+    });
+  }
+
+  let cropBuffers = null;
+  let cropBatchError = null;
+  let cropDurationMs = 0;
+  if (cropJobs.length) {
+    const cropStartedAt = Date.now();
+    try {
+      const source = cropJobs[0].cropSource;
+      if (cropJobs.some(job => job.cropSource !== source)) {
+        throw new Error('Sumber crop berbeda; batch tidak dapat digabung dengan aman.');
+      }
+      cropBuffers = await cropAndScaleImages(source, cropJobs.map(job => ({
+        rectangle: job.cropRectangle, scale: job.cropScale
+      })));
+    } catch (error) {
+      cropBatchError = String(error.message || error).slice(0, 300);
+    }
+    cropDurationMs = Date.now() - cropStartedAt;
+  }
+
+  const regionOcrStartedAt = Date.now();
+  for (let index = 0; index < cropJobs.length; index++) {
+    const job = cropJobs[index];
+    let result;
+    try {
+      if (!cropBuffers?.[index]) throw new Error(cropBatchError || 'Batch crop tidak menghasilkan gambar.');
+      result = await worker.recognize(cropBuffers[index], {
+        tessedit_pageseg_mode: '7', preserve_interword_spaces: '1'
+      }, { text: true });
+    } catch {
+      result = await worker.recognize(candidateResult.candidate.buffer, {
+        tessedit_pageseg_mode: '7', rectangle: job.rectangle, preserve_interword_spaces: '1'
+      }, { text: true });
+    }
+    const refined = normalizeOcrText(result.data.text).replace(/^[|!,'~]+\s*/, '').replace(/\s+[|!,'~]+$/, '').trim();
+    const alphaWords = refined.match(/[A-Za-z]+/g) || [];
+    const normalizeLabel = value => String(value || '').replace(/^\s*\d{1,2}\s+/, '').replace(/\s+/g, ' ').replace(/[|!,'~]/g, '').trim().toLowerCase();
+    const refinedLabel = normalizeLabel(refined);
+    const sourceViewLabel = normalizeLabel(job.sourceLabel);
+    const baseViewLabel = normalizeLabel(job.original.replace(job.amount, ''));
+    const editDistanceAtMostOne = (a, b) => {
+      if (Math.abs(a.length - b.length) > 1) return false;
+      let i = 0, j = 0, differences = 0;
+      while (i < a.length && j < b.length) {
+        if (a[i] === b[j]) { i++; j++; continue; }
+        if (++differences > 1) return false;
+        if (a.length > b.length) i++;
+        else if (b.length > a.length) j++;
+        else { i++; j++; }
+      }
+      return differences + (i < a.length || j < b.length ? 1 : 0) <= 1;
+    };
+    const confidence = Number(result.data.confidence) || 0;
+    const exactViewMatch = refinedLabel === sourceViewLabel || refinedLabel === baseViewLabel;
+    const highConfidenceConsensus = confidence >= 85 &&
+      editDistanceAtMostOne(refinedLabel, sourceViewLabel) &&
+      editDistanceAtMostOne(refinedLabel, baseViewLabel);
+    const supportedByAnotherView = exactViewMatch || highConfidenceConsensus;
+    const accepted = job.targetIndex != null && confidence >= 70 &&
+      alphaWords.length >= 2 && refined.length >= 8 && supportedByAnotherView;
+    refinements.push({
+      rowIndex: job.rowIndex, sourceLine: job.sourceLine, refinedText: refined,
+      confidence, amount: job.amount, accepted, supportedByAnotherView, rectangle: job.rectangle
+    });
+    if (!accepted) continue;
+    const qty = (job.original.match(/^\s*(\d{1,2})\s+/) || [])[1] || '';
+    const labelOnly = refined.replace(/^\s*\d{1,2}\s+/, '').replace(/\s+/g, ' ').trim();
+    currentLines[job.targetIndex] = (qty ? qty + ' ' : '') + labelOnly + ' ' + job.amount;
+  }
+
+  return {
+    text: currentLines.join('\n'),
+    refinements,
+    cropMetrics: {
+      cropRequests: cropJobs.length,
+      cropProcessCount: cropJobs.length ? 1 : 0,
+      cropDurationMs,
+      regionOcrDurationMs: Date.now() - regionOcrStartedAt,
+      batchFallback: Boolean(cropBatchError),
+      ...(cropBatchError ? { batchError: cropBatchError } : {})
+    }
+  };
+}
+function receiptStructureScore(text, confidence) {
+  const lines = normalizeOcrText(text).split('\n').map(line => line.trim()).filter(Boolean);
+  const itemLines = lines.filter(line => /^(?:\d{1,2}\s+)?[A-Za-z][A-Za-z '&().-]{2,}\s+\d[\d.,]*$/.test(line));
+  const amountLines = lines.filter(line => /\d[\d.,]*\s*$/.test(line));
+  const keywords = ['subtotal', 'total', 'tax', 'ppn', 'pb 1', 'serv', 'service', 'guest', 'table', 'gratuity', 'thank you'];
+  const keywordHits = keywords.filter(word => text.toLowerCase().includes(word)).length;
+  const hasMerchant = /\b(?:warung|cafe|café|restaurant|pasta|grand lux)\b/i.test(text);
+  const hasTable = /\btable\s*#?\s*[a-z0-9-]+/i.test(text);
+  const hasDate = /\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/.test(text);
+  // A receipt candidate must preserve the payment summary, not merely produce many words.
+  const completenessSignals = {
+    subtotal: /\b(sub\s*total|subtotal)\b/i.test(text),
+    total: /\btotal\b/i.test(text),
+    tax: /\b(tax|vat|ppn|gst|pb\s*1)\b/i.test(text),
+    service: /\b(serv|service)\b/i.test(text)
+  };
+  const completenessScore = (completenessSignals.subtotal ? 6 : 0) +
+    (completenessSignals.total ? 8 : 0) + (completenessSignals.tax ? 6 : 0) +
+    (completenessSignals.service ? 4 : 0);
+  const noiseLines = lines.filter(line => {
+    const alpha = (line.match(/[A-Za-z]/g) || []).length;
+    const tokens = line.split(/\s+/).filter(Boolean);
+    return line.length > 24 && alpha / line.length > 0.78 && tokens.length >= 5 &&
+      !/\b(?:subtotal|total|tax|ppn|serv|service|guest|table|thank|visit|warung|pasta|coffee|roosevelt|field|jakarta|kemang)\b/i.test(line);
+  }).length;
+  const foreignScriptNoiseLines = lines.filter(line => /[㐀-鿿]/.test(line) && (line.match(/[A-Za-z]/g) || []).length < 2).length;
+  const structure = Math.min(18, itemLines.length * 3.5) + Math.min(12, amountLines.length * 1.4) +
+    Math.min(12, keywordHits * 1.5) + (hasMerchant ? 4 : 0) + (hasTable ? 3 : 0) + (hasDate ? 3 : 0) +
+    completenessScore - Math.min(12, noiseLines * 2.5) - Math.min(15, foreignScriptNoiseLines * 5);
+  return { score: Number((confidence * 0.28 + structure).toFixed(2)), itemLines: itemLines.length, amountLines: amountLines.length, keywordHits, noiseLines, foreignScriptNoiseLines, completenessSignals, completenessScore };
+}
+async function recognizeImageInternal(buffer, options = {}) {
+  const warnings = [];
+  const startedAt = Date.now();
+  const stageTimings = { preprocessingMs: 0, tesseractMs: 0, paddleMs: 0, regionCropMs: 0, regionOcrMs: 0 };
+  const speedMode = options.speedMode === true || (options.speedMode !== false && process.env.DOCOMNI_OCR_QUALITY_MODE !== '1');
+  let prepared = null;
+  const preprocessingStartedAt = Date.now();
+  try { prepared = await preprocessImage(buffer, { fastMode: speedMode }); }
+  catch (error) { warnings.push('Preprocessing gambar gagal; OCR melanjutkan dengan gambar asli. ' + String(error.message || error).slice(0, 240)); }
+  const candidates = [{ name: 'original', buffer }];
+  if (prepared?.variants?.length) candidates.push(...prepared.variants);
+  const fastCandidate = candidates.find(item => item.name === 'clahe-denoised') || candidates[0];
+  const deepCropCandidate = candidates.find(item => item.name === 'receipt-center-crop-clahe')
+    || candidates.find(item => item.name === 'receipt-center-crop');
+  // Deep mode compares a full-frame view with a focused receipt crop when available.
+  // Avoid spending time on near-duplicate threshold/crop variants that rarely add independent evidence.
+  const activeCandidates = speedMode ? [fastCandidate]
+    : deepCropCandidate
+      ? [candidates.find(item => item.name === 'original') || fastCandidate, fastCandidate, deepCropCandidate]
+        .filter((item, index, list) => list.findIndex(other => other.name === item.name) === index)
+      : [candidates.find(item => item.name === 'original') || fastCandidate, fastCandidate]
+        .filter((item, index, list) => list.findIndex(other => other.name === item.name) === index);
+  const worker = await getTesseractWorker();
+  const diagnostics = [];
+  const tested = [];
+  const evaluate = (candidate, result, psm) => {
+    const text = normalizeOcrText(result.data.text);
+    const confidence = Number(result.data.confidence) || 0;
+    const baseScore = scoreRecognition(result.data);
+    const receiptScore = isReceiptLike(text) ? receiptStructureScore(text, confidence) : null;
+    const arithmeticCheck = receiptScore ? analyzeReceipt(text).arithmeticCheck : null;
+    const hasFullPaymentLabels = receiptScore && Object.values(receiptScore.completenessSignals).every(Boolean);
+    const arithmeticIsObserved = arithmeticCheck?.basis !== 'includes-inferred-tax' &&
+      arithmeticCheck?.taxValueOrigin !== 'arithmetic-analysis';
+    const arithmeticAdjustment = arithmeticCheck?.checked && arithmeticIsObserved
+      ? (arithmeticCheck.matches ? 14 : -18)
+      : (hasFullPaymentLabels ? -10 : 0);
+    const rawScore = receiptScore ? receiptScore.score + arithmeticAdjustment : baseScore;
+    const speedBonus = speedMode ? (candidate.name === 'clahe-denoised' ? 5 : candidate.name === 'adaptive-threshold' ? 3 : 0) : 0;
+    const score = rawScore + speedBonus;
+    diagnostics.push({ variant: candidate.name, psm, confidence, score: Number(score.toFixed(2)), baseScore: Number(baseScore.toFixed(2)), speedBonus, characters: text.length, ...(receiptScore ? { receiptStructure: receiptScore, arithmeticCheck, arithmeticAdjustment } : {}) });
+    tested.push({ candidate, result, text, confidence, score, variant: candidate.name, pageSegmentation: psm });
+  };
+  let best = null;
+  let receiptMode = false;
+  let rawText = '';
+  let regionRefinements = [];
+  stageTimings.preprocessingMs = Date.now() - preprocessingStartedAt;
+  let regionCropMetrics = null;
+  const tesseractStartedAt = Date.now();
+  try {
+    for (const candidate of activeCandidates) {
+      const result = await worker.recognize(candidate.buffer, { tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' }, { text: true, tsv: true });
+      evaluate(candidate, result, 6);
+    }
+    const initial = [...tested].sort((a, b) => b.score - a.score);
+    receiptMode = initial.some(item => isReceiptLike(item.text));
+    const first = initial[0];
+    const firstReceipt = first && isReceiptLike(first.text) ? receiptStructureScore(first.text, first.confidence) : null;
+    // Fast mode should not spend a second full OCR pass merely because printed receipts
+    // naturally produce modest confidence scores. Retry only for near-empty/very weak
+    // output or a receipt transcript that has lost its item structure.
+    const needsRetry = shouldRetryRecognition(first, receiptMode, firstReceipt);
+    let refinementCandidate = null;
+    if (!speedMode && (receiptMode || needsRetry)) {
+      // One targeted PSM 4 retry replaces the former two-candidate PSM 4/3 matrix.
+      const retryCandidate = receiptMode
+        ? (deepCropCandidate || first?.candidate)
+        : (first?.candidate || fastCandidate);
+      if (retryCandidate) {
+        const result = await worker.recognize(retryCandidate.buffer, {
+          tessedit_pageseg_mode: '4', preserve_interword_spaces: '1'
+        }, { text: true, tsv: true });
+        evaluate(retryCandidate, result, 4);
+        if (receiptMode) refinementCandidate = tested.find(item =>
+          item.candidate.name === retryCandidate.name && item.pageSegmentation === 4) || null;
+      }
+    } else if (speedMode && needsRetry) {
+      const fallback = candidates.find(item => item.name === 'original' && item.name !== fastCandidate.name)
+        || candidates.find(item => item.name === 'adaptive-threshold');
+      if (fallback) {
+        const result = await worker.recognize(fallback.buffer, { tessedit_pageseg_mode: '4', preserve_interword_spaces: '1' }, { text: true, tsv: true });
+        evaluate(fallback, result, 4);
+      }
+    }
+    stageTimings.tesseractMs = Date.now() - tesseractStartedAt;
+    best = tested.sort((a, b) => b.score - a.score)[0] || null;
+    if (best) {
+      rawText = best.text;
+      if (receiptMode && !speedMode) {
+        const refinementSources = [
+          refinementCandidate,
+          ...tested.filter(item => item.pageSegmentation === 6 && item.candidate.name !== refinementCandidate?.candidate.name)
+            .sort((a, b) => b.score - a.score)
+        ].filter(Boolean).slice(0, 2);
+        for (const source of refinementSources) {
+          const refined = await refineReceiptItemLines(
+            worker, source, best.text, buffer, prepared?.metadata, { maxRefinements: 24 }
+          );
+          if (!refined.refinements.length) continue;
+          best.text = refined.text;
+          regionRefinements = refined.refinements;
+          regionCropMetrics = refined.cropMetrics;
+          stageTimings.regionCropMs += Number(refined.cropMetrics?.cropDurationMs || 0);
+          stageTimings.regionOcrMs += Number(refined.cropMetrics?.regionOcrDurationMs || 0);
+          break;
+        }
+        if (!regionRefinements.length) {
+          regionRefinements = [{
+            rowIndex: null, sourceLine: 'Receipt item region',
+            refinedText: null, confidence: null, accepted: false, unavailable: true,
+            reason: 'Geometri OCR tidak menyediakan baseline Guest dan Subtotal yang cukup untuk crop ulang per item. Teks OCR dan angka sumber tetap dipertahankan untuk pemeriksaan.'
+          }];
+        }
+      }
+    }
+  } finally { scheduleTesseractWorkerRelease(worker); }
+  if (!best) throw new Error('OCR tidak menghasilkan kandidat pembacaan.');
+
+  const tesseractBest = best;
+  const tesseractSelectedText = tesseractBest.text;
+  const tesseractVariant = tesseractBest.variant;
+  const tesseractConfidence = tesseractBest.confidence;
+  const tesseractWords = tesseractBest.result.data.words || [];
+  // Keep Tesseract's word-level geometry even when PaddleOCR wins transcript selection.
+  const tesseractTsv = tesseractBest.result.data.tsv || '';
+  let paddleResult = null;
+  let paddleDiagnostics = { available: paddleStatus().configured, used: false, status: 'not-run' };
+  const allowPaddle = options.disablePaddle !== true && (!speedMode || options.usePaddleFallback === true || process.env.DOCOMNI_PADDLE_AUTO_FALLBACK === '1');
+  const paddleGateReceiptScore = isReceiptLike(best.text) ? receiptStructureScore(best.text, best.confidence) : null;
+  const paddleGateArithmetic = paddleGateReceiptScore ? analyzeReceipt(best.text).arithmeticCheck : null;
+  const paddleGateDecision = shouldRunPaddle({
+    enabled: true, speedMode, confidence: best.confidence, text: best.text,
+    receiptScore: paddleGateReceiptScore, arithmeticCheck: paddleGateArithmetic
+  });
+  const runPaddle = process.env.DOCOMNI_PADDLE_ENABLED !== '0' && allowPaddle && paddleGateDecision;
+  const paddleStartedAt = Date.now();
+  if (runPaddle) {
+    try {
+      paddleResult = await recognizeWithPaddle(buffer, { suffix: '.jpg' });
+      const paddleLines = Array.isArray(paddleResult.lines) ? paddleResult.lines : [];
+      const scores = paddleLines.map(line => Number(line.confidence)).filter(Number.isFinite);
+      const paddleConfidence = scores.length ? scores.reduce((sum, value) => sum + value, 0) / scores.length * 100 : 0;
+      const paddleWords = paddleLines.flatMap(line =>
+        (String(line.text || '').match(/[\\p{L}\\p{N}][\\p{L}\\p{N}'’-]*/gu) || [])
+          .map(text => ({ text, confidence: (Number(line.confidence) || 0) * 100 })));
+      const paddleReceiptScore = isReceiptLike(paddleResult.text)
+        ? receiptStructureScore(paddleResult.text, paddleConfidence) : null;
+      const paddleArithmeticCheck = paddleReceiptScore ? analyzeReceipt(paddleResult.text).arithmeticCheck : null;
+      const paddleHasFullPaymentLabels = paddleReceiptScore && Object.values(paddleReceiptScore.completenessSignals).every(Boolean);
+      const paddleArithmeticIsObserved = paddleArithmeticCheck?.basis !== 'includes-inferred-tax' &&
+        paddleArithmeticCheck?.taxValueOrigin !== 'arithmetic-analysis';
+      const paddleArithmeticAdjustment = paddleArithmeticCheck?.checked && paddleArithmeticIsObserved
+        ? (paddleArithmeticCheck.matches ? 14 : -18)
+        : (paddleHasFullPaymentLabels ? -10 : 0);
+      const paddleScore = paddleReceiptScore
+        ? paddleReceiptScore.score + paddleArithmeticAdjustment
+        : scoreRecognition({ text: paddleResult.text, confidence: paddleConfidence, words: paddleWords });
+      const tesseractScore = best.score;
+      // Preserve structured identifiers when one OCR engine drops their leading characters.
+      const identifiers = value => (String(value || '').toUpperCase().match(/\b[A-Z]{2,6}[-/]\d{2,}\b/g) || []);
+      const tesseractIdentifiers = identifiers(tesseractSelectedText);
+      const paddleIdentifiers = new Set(identifiers(paddleResult.text));
+      const paddleDroppedIdentifiers = tesseractIdentifiers.some(identifier => !paddleIdentifiers.has(identifier));
+      const paddleWins = paddleResult.text.length >= 8 && !paddleDroppedIdentifiers &&
+        (paddleScore > tesseractScore + 1.25 || (best.confidence < 55 && paddleConfidence >= 82));
+      paddleDiagnostics = {
+        available: true, used: paddleWins, status: 'completed',
+        confidence: Number(paddleConfidence.toFixed(2)),
+        score: Number(paddleScore.toFixed(2)), tesseractScore: Number(tesseractScore.toFixed(2)),
+        lineCount: paddleLines.length, receiptStructure: paddleReceiptScore, arithmeticCheck: paddleArithmeticCheck, arithmeticAdjustment: paddleArithmeticAdjustment,
+        selectionReason: paddleWins ? 'PaddleOCR scored higher using text coverage and receipt structure.' : 'Tesseract retained; PaddleOCR is kept as independent evidence.'
+      };
+      diagnostics.push({
+        variant: 'paddle-pp-ocrv6', psm: null, confidence: paddleConfidence,
+        score: Number(paddleScore.toFixed(2)), characters: paddleResult.text.length,
+        lineCount: paddleLines.length
+      });
+      if (paddleWins) {
+        best = {
+          ...best, text: normalizeOcrText(paddleResult.text),
+          confidence: paddleConfidence, variant: 'paddle-pp-ocrv6',
+          pageSegmentation: null, score: paddleScore,
+          result: { data: { text: paddleResult.text, confidence: paddleConfidence, words: paddleWords, tsv: '' } }
+        };
+      }
+    } catch (error) {
+      paddleDiagnostics = {
+        available: paddleStatus().configured, used: false, status: 'fallback',
+        error: String(error.message || error).slice(0, 500)
+      };
+      warnings.push('PaddleOCR tidak tersedia pada sesi ini; hasil Tesseract tetap digunakan. ' + paddleDiagnostics.error);
+    }
+  } else {
+    paddleDiagnostics.status = process.env.DOCOMNI_PADDLE_ENABLED === '0'
+      ? 'disabled-by-configuration' : (speedMode ? 'skipped-fast-mode' : 'skipped-quality-gate');
+    paddleDiagnostics.reason = process.env.DOCOMNI_PADDLE_ENABLED === '0'
+      ? 'PaddleOCR dinonaktifkan oleh konfigurasi.'
+      : (speedMode ? 'Fast mode tidak menunggu PaddleOCR.'
+        : 'Tesseract memenuhi ambang kualitas; label pembayaran lengkap, aritmetika berdasarkan bukti OCR yang diamati, dan tidak ada noise yang perlu engine kedua.');
+  }
+
+  stageTimings.paddleMs = runPaddle ? Date.now() - paddleStartedAt : 0;
+  const languageAudit = auditOcrText(tesseractSelectedText, paddleResult?.lines || [], tesseractWords);
+  if (languageAudit.typoCandidateCount) warnings.push(languageAudit.typoCandidateCount + ' token memiliki kemungkinan salah baca karakter; saran hanya untuk pemeriksaan, teks tidak diubah otomatis.');
+  if (languageAudit.noiseCount) warnings.push(languageAudit.noiseCount + ' token dicurigai noise/simbol; teks sumber tetap dipertahankan.');
+  if (languageAudit.ambiguousGlyphCount) warnings.push(languageAudit.ambiguousGlyphCount + ' karakter tunggal ambigu (bisa kode, inisial, varian, atau noise); tidak dihapus otomatis.');
+  if (languageAudit.disagreements.length) warnings.push(languageAudit.disagreements.length + ' baris berbeda antara Tesseract dan PaddleOCR; perlu pemeriksaan visual.');
+  if (best.confidence < 60) warnings.push('Keyakinan OCR rendah; periksa teks dan seluruh nominal secara manual.');
+  if (prepared && !prepared.metadata.perspectiveCorrected) warnings.push('Batas perspektif dokumen tidak terdeteksi dengan yakin; koreksi perspektif mungkin tidak diterapkan.');
+  if (best.confidence < 75) warnings.push('Hasil OCR belum cukup kuat untuk dianggap final.');
+  const rejectedRegionRows = regionRefinements.filter(item => !item.accepted && !item.deferred && !item.unavailable).map(item => item.rowIndex);
+  const deferredRegionRows = regionRefinements.filter(item => item.deferred).map(item => item.rowIndex);
+  const refinementUnavailable = regionRefinements.some(item => item.unavailable);
+  if (rejectedRegionRows.length) warnings.push('Baris item ' + rejectedRegionRows.join(', ') + ' masih ambigu: pembacaan ulang tidak cukup didukung oleh kandidat OCR lain, sehingga teks asli dipertahankan dan perlu diperiksa.');
+  if (deferredRegionRows.length) warnings.push('Pembacaan ulang detail untuk baris item ' + deferredRegionRows.join(', ') + ' ditunda demi membatasi waktu proses Deep. Bukti OCR awal tetap disimpan dan baris tersebut perlu diperiksa.');
+  if (refinementUnavailable) warnings.push('Baris item tidak dapat diuji ulang melalui crop per-baris karena baseline OCR Guest/Subtotal tidak terdeteksi. Semua teks dan nominal sumber dipertahankan dan perlu pemeriksaan.');
+  if (isReceiptLike(best.text)) {
+    const receipt = receiptStructureScore(best.text, best.confidence);
+    if (receipt.noiseLines) warnings.push('Ada baris yang dicurigai sebagai artefak OCR; teks mentah tetap dipertahankan untuk pemeriksaan.');
+    if (receipt.itemLines < 2) warnings.push('Baris item struk belum terdeteksi secara konsisten.');
+  }
+  return {
+    text: best.text, rawText: rawText || best.text, tsv: tesseractTsv, confidence: best.confidence, warnings,
+    preprocessing: {
+      ...(prepared?.metadata || {}), selectedVariant: best.variant, pageSegmentation: best.pageSegmentation,
+      speedMode, ocrPassCount: diagnostics.length + (regionCropMetrics?.cropRequests || 0), durationMs: Date.now() - startedAt,
+      stageTimings,
+      tesseractVariant, tesseractConfidence,
+      engineUsed: best.variant === 'paddle-pp-ocrv6' ? 'PaddleOCR PP-OCRv6' : 'Tesseract',
+      paddle: paddleDiagnostics, paddleLines: paddleResult?.lines || [],
+      languageAudit,
+      candidatesTested: diagnostics.length, candidateDiagnostics: diagnostics,
+      regionRefinements,
+      regionCropMetrics,
+      selectionMethod: isReceiptLike(best.text) ? 'receipt-structure-plus-confidence' : 'ocr-confidence-and-coverage'
+    },
+    paddleText: paddleResult?.text || null,
+    paddleLines: paddleResult?.lines || [],
+    languageAudit
+  };
+}
+function recognizeImage(buffer, options = {}) {
+  const task = recognitionQueue.then(() => recognizeImageInternal(buffer, options));
+  recognitionQueue = task.catch(() => {});
+  return task;
+}
+
+module.exports = { recognizeImage, normalizeOcrText, scoreRecognition, receiptStructureScore, isReceiptLike, shouldRetryRecognition, shouldRunPaddle };

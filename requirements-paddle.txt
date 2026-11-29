@@ -1,0 +1,4 @@
+# PaddleOCR runtime for DocOmni
+# Isolated Python 3.12 environment; does not modify the machine's default Python.
+paddlepaddle==3.2.0
+paddleocr==3.7.0

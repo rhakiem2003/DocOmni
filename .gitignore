@@ -1,0 +1,33 @@
+# Dependencies and local environments
+node_modules/
+.venv-paddle/
+__pycache__/
+*.pyc
+
+# Runtime scratch
+uploads/
+backups/
+test/artifacts/
+
+# Large binary language data (tesseract.js fetches its own copies at runtime)
+*.traineddata
+*.traineddata.gz
+
+# Other projects that share this working folder
+KASKILAT_DEV_*.md
+Upgrade_DASHCRAFT_*.md
+gahub-figma-plugin/
+gahub-figma-plugin.zip
+
+# Local agent instruction files
+AGENTS.md
+CLAUDE.md
+
+# Environment and secrets
+.env
+.env.*
+*.local
+
+# OS / editor noise
+.DS_Store
+Thumbs.db

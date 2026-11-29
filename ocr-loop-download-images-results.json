@@ -1,0 +1,144 @@
+[
+  {
+    "file": "images (1).jpeg",
+    "ms": 240531,
+    "engine": "PaddleOCR PP-OCRv6",
+    "confidence": 98.80687843921572,
+    "chars": 433,
+    "receipt": "ocr-confidence-and-coverage",
+    "paddle": "completed",
+    "paddleUsed": true,
+    "warnings": [
+      "3 karakter tunggal ambigu (bisa kode, inisial, varian, atau noise); tidak dihapus otomatis.",
+      "5 baris berbeda antara Tesseract dan PaddleOCR; perlu pemeriksaan visual."
+    ],
+    "text": "Berghotel\nGrosse Scheidegg\n3818 Grindelwald\nFamilie R.Müller\nRech. Nr. 4572 30.07.2007/13:29:17\nBar Tisch 7/01\n2xLatte Macchiato à 4.50 CHF 9.00\n1xGlok1 a 5.00 CHF 5.00\n1xSchweinschnitzel à 22.00 CHF 22.00\n1xChässpätzli à 18.50 CHF 18.50\nTotal : CHF 54.50\nIncl. 7.6% MwSt 54.50 CHF: 3.85\nEntspricht in Euro 36.33 EUR\nEs bediente Sie: Ursula\nMwSt Nr.: 430 234\nTel.: 033 853 67 16\nFax.: 033 853 67 19\nE-mail: grossescheidegg@bluewin.ch"
+  },
+  {
+    "file": "images (2).jpeg",
+    "ms": 151472,
+    "engine": "Tesseract",
+    "confidence": 79,
+    "chars": 668,
+    "receipt": "ocr-confidence-and-coverage",
+    "paddle": "completed",
+    "paddleUsed": false,
+    "warnings": [
+      "1 karakter tunggal ambigu (bisa kode, inisial, varian, atau noise); tidak dihapus otomatis.",
+      "4 baris berbeda antara Tesseract dan PaddleOCR; perlu pemeriksaan visual."
+    ],
+    "text": "TLOGOMAS 44 MALANG 08113336422\nJUN RAYA TLOGOMAS NO. 44 RT. 001 RW. 004,\n65144\n21.01.22-18:27/2.2.1/F4UB 354501/SELVI/01\nPOP MIE AYAM 756       1 4900    4,900\nPOP MIE PD.DHR AYM75 1 5400    5,400\nNESTLE PURE LIFE 600 2 3600    7,200\nLE MINERALE GOOML      2 3500    7,000\n(ULTRA KCNG HIJAU 250 1 4900    4,900\n NUTRIJEL PAD STRY. 15   2 6600 13,200\nKNZLER SNGLES KJU 65    1° 8700    8,700\nKNZLER SNGLES HOT 65° ».1 8700   8,700\nKANZLR BAKSO ORI 48G 2 8700 17,400\nHARGA JUAL :\nVC NUTRIJEL KONNYAKU/FORISA NU :   Hs\nTOTAL : 75,400\nTUNAI : 100,500\nKEMBALI :   25,100\n              ANDA HEMAT :    2,000\nN    : DPP= 70,364 PPN= 7,036\n— LAYANAN KONSUMEN SMS 0811 1500 280"
+  },
+  {
+    "file": "images (3).jpeg",
+    "ms": 190554,
+    "engine": "PaddleOCR PP-OCRv6",
+    "confidence": 91.30000679991966,
+    "chars": 330,
+    "receipt": "ocr-confidence-and-coverage",
+    "paddle": "completed",
+    "paddleUsed": true,
+    "warnings": [
+      "15 karakter tunggal ambigu (bisa kode, inisial, varian, atau noise); tidak dihapus otomatis.",
+      "29 baris berbeda antara Tesseract dan PaddleOCR; perlu pemeriksaan visual.",
+      "Batas perspektif dokumen tidak terdeteksi dengan yakin; koreksi perspektif mungkin tidak diterapkan."
+    ],
+    "text": "10.700 101 237\n8,975 10MX2 65,950 KM 490G (48 12\n1550 12,900 2 4,925 SKINCARE REF TRENDY SOF ET B 52975 IPPI UGGA\n22,825 15,800 6,851 PG FRESH MINT UHT FC 950ML ORMULA SG R6450\n3.352 MANIF 5 15,800 8C CA T 1NDOMILK 60\nBelanja Anda Henal Uang /05/2022 19:54:55 MELON SUPER 1.4780 Kg × Rp. NAGA 0187 0491045 SINAR 1060089 20058\n0038"
+  },
+  {
+    "file": "images (4).jpeg",
+    "ms": 151257,
+    "engine": "PaddleOCR PP-OCRv6",
+    "confidence": 96.2598524093628,
+    "chars": 369,
+    "receipt": "ocr-confidence-and-coverage",
+    "paddle": "completed",
+    "paddleUsed": true,
+    "warnings": [
+      "2 baris berbeda antara Tesseract dan PaddleOCR; perlu pemeriksaan visual.",
+      "Batas perspektif dokumen tidak terdeteksi dengan yakin; koreksi perspektif mungkin tidak diterapkan."
+    ],
+    "text": "NG-TANGERANG\np: 081931117575 Fax: -\n:34602/KSR/UTH/0724 09-07-2024\nsir: ADMIN 10:46:59\nel. : FREELANCE\nales:\n1. LCD POCO X3/X3PRO OG\n235,000,00× 1,00 PCS =  235.000,00\n2. LEM T7000 15ML\n15.000,00 × 1,00 PCS = 15,000,00\nBARIS=2 QTY=2,00 250.000,00\nKartu Debit 250.000,00\nKembali a 0,00\nqriss\nBARANG SUDAH DIBELI GAK BISA KEMBALI\nUANG!!! KESALAHAN BELI TANGGUNG\nSENDIRI.."
+  },
+  {
+    "file": "images (5).jpeg",
+    "ms": 154490,
+    "engine": "PaddleOCR PP-OCRv6",
+    "confidence": 97.84111775547625,
+    "chars": 818,
+    "receipt": "receipt-structure-plus-confidence",
+    "paddle": "completed",
+    "paddleUsed": true,
+    "warnings": [
+      "6 karakter tunggal ambigu (bisa kode, inisial, varian, atau noise); tidak dihapus otomatis.",
+      "30 baris berbeda antara Tesseract dan PaddleOCR; perlu pemeriksaan visual.",
+      "Batas perspektif dokumen tidak terdeteksi dengan yakin; koreksi perspektif mungkin tidak diterapkan.",
+      "Ada baris yang dicurigai sebagai artefak OCR; teks mentah tetap dipertahankan untuk pemeriksaan."
+    ],
+    "text": "00927613 TOP TEN 23x 50000 1.150.000\nDR.KEVIN LADIES 50000 1.750.000\n00944793 35x\n00913164 EMBA LADIES 19x 50000 950.000\nBRITANO & RICARDO\n00928333 22x 50000 1.100.000\nALAMALAKA\n00928317 21x 50000 1.050.000\nCARUIL JEANS 00928362 24x 50000 1,200.000\nLUBRENE MAN 900.000\n00945404 18x 50000\nOTHA 1.350.000\n00944782 27x 50000\nBASTA 00930033 15x 50000 750.000\nYONGKI KOMALADI LADIES 00943424 28x 50000 1.400,000\nFLADEO LADIES\n00944564 34x 50000 1.700.000\nCARVIL HAN SHOES\n00945032 37x 50000 1,850.000\nBERAS TOPI KOKI 5 KG 00392145 50x 85500 4.275.000\nBERAS SPHP 5 KG 109.000\n00419689 2x 54500\n109.326.500\nTotal Jual 0\nTotal Discount\n(1)\nTOTAL : 109.326.500\n--(Penbayaran) 109.326.500\nBANK BRI DEBIT\n522184×××3061\nR08.14032024.C002.0000201000.000 Item VAT-Rate 85,777.027 DPP 9,545.473 PPU 3\n118 syarat dan ketetuan berlakux"
+  },
+  {
+    "file": "images (6).jpeg",
+    "ms": 187114,
+    "engine": "PaddleOCR PP-OCRv6",
+    "confidence": 96.99307165261524,
+    "chars": 1056,
+    "receipt": "receipt-structure-plus-confidence",
+    "paddle": "completed",
+    "paddleUsed": true,
+    "warnings": [
+      "4 karakter tunggal ambigu (bisa kode, inisial, varian, atau noise); tidak dihapus otomatis.",
+      "14 baris berbeda antara Tesseract dan PaddleOCR; perlu pemeriksaan visual."
+    ],
+    "text": "Telp BEKASI 82615322 TIMDR 82615039\n11-05-19 (08:35:01) 712 HARGA 04 No:00018 TOTAL\nDESKRIPSI QTY EWEEEH\nPROMINA BB6 C/MUS PROMINA SM AY&SY1 1 1 14,290 15,290 14.290 15.290\nYEOS GRASS JELY/D 6,490 6, 490\nMONDE BOROMON6X20 14.290 14.290\nBETADINE H/W H&AV 26,900 26,900\nPEPSODENT PASTA/G 10,990 10,990\nKINDER JOY F/BOYS 12.490 12,490\nBANGO KECAP MANIS KINDER JOY F/GIRL Is 12,490 16,990 12,490 16,990\nYEOS GRASS JELY/D 1 6,490 6,490\nMILO ENGEL RTD115 M/POTATO ML 21 11,990 2,490 11,990 4,980\nM/SUKA SUP AYAM55 1 7,790 7,790\nLA FONTE MACA AY4 2 5.090 10,180\nM/SUKA SUP AYAM55 7,790 7,790\nPRONAS CLS C/B CH 1 5,990 5,990\nMILO RTD115 2 2,490 4.980\nGILLET.FOAMY LMN/ 20,990 20,990\nHI LO GOLD CHO500 1 67,990 67,990\nPRONAS ABON/S PDS 29,990 29,990\nPRONAS ABON/S ORI 29,990 29,990\nPRONAS CLS C/B CH PRONAS CLS C/B CH 13 5.990 5,990 17,970 5,990\nCIP CORNED BEEF12 1 11.890 11,890\nRINSO MATIC T/LOA LUX B/W SOFT ROSE 11 25,090 22,590 25,090 22.590\nDOWNY KONS.F/PINK 1 2 27 890 200 27,890 400\nPLASTIC SHOP.BAG2\nSub Total (Termasuk PPN) 451,190\ncan-BCA (DEBIT) 451,190"
+  },
+  {
+    "file": "images (7).jpeg",
+    "ms": 170247,
+    "engine": "PaddleOCR PP-OCRv6",
+    "confidence": 92.01686242793468,
+    "chars": 514,
+    "receipt": "receipt-structure-plus-confidence",
+    "paddle": "completed",
+    "paddleUsed": true,
+    "warnings": [
+      "3 karakter tunggal ambigu (bisa kode, inisial, varian, atau noise); tidak dihapus otomatis.",
+      "18 baris berbeda antara Tesseract dan PaddleOCR; perlu pemeriksaan visual.",
+      "Batas perspektif dokumen tidak terdeteksi dengan yakin; koreksi perspektif mungkin tidak diterapkan.",
+      "Ada baris yang dicurigai sebagai artefak OCR; teks mentah tetap dipertahankan untuk pemeriksaan."
+    ],
+    "text": ".mula\nTITIK MULA COFFEE\nJł. O1pokusimo No. 28.\nPurbalmaua Lor, Kac,\nPorba lingga Jaaa Tenpah Purba l tnaga, Kab\nPhone: 081215026200 53311\nOrder Nonber Date 06/05/2025 14:21 P0S-D60525-21\nCustoner KA 16 GC\nSales Type 1 Nornal\nUser KASIR !\nCashier KASIR 1\nCrispy Beef\nSteak-BROWN SAUCE\n1× 35.000 35.000\nCrispy Beef Steak-880\nSAUCE\n1× 35.000 35.000\nAMDK\n2× 6,000 12.000\nTotal Item 4\nSubtotal 82.000\nTax 8.200\nTotal 90.200\nTender 90.200\nQRIS 0\nChange\ninstagram: @titikmula.coffee\nWiffi Password :\npedesnyasambelkemangi"
+  },
+  {
+    "file": "images (8).jpeg",
+    "ms": 146233,
+    "engine": "PaddleOCR PP-OCRv6",
+    "confidence": 96.58941354667931,
+    "chars": 608,
+    "receipt": "receipt-structure-plus-confidence",
+    "paddle": "completed",
+    "paddleUsed": true,
+    "warnings": [
+      "7 karakter tunggal ambigu (bisa kode, inisial, varian, atau noise); tidak dihapus otomatis.",
+      "16 baris berbeda antara Tesseract dan PaddleOCR; perlu pemeriksaan visual.",
+      "Batas perspektif dokumen tidak terdeteksi dengan yakin; koreksi perspektif mungkin tidak diterapkan."
+    ],
+    "text": "ALFAMART SAHBAU\nSAMBAU [SMUA]\nPT.SUNBER ALFARIA RIJAYA.TBK\nALFA TOWER LT.12. ALAN UTERA.TANGERANG\nNPWP : 01.336.238 9-215.001\nBon 20H3-112-1001XU42 K8s1r : RETA\nCHITATO SP P65G 1 12.900 12.900\nICHITAN MT300ML 1 9,200 9,200\nKOPKEN LTE220HL 1 7,300 7.300\nDisc. -800\nVLS F CKT65HL 1 6.900 6.900\nULTRA N FC125ML 2 4,500 9,000\nWLS F UNL65HL 1 6.900 6,900\nKP BRANDING (L) 1 500 500\nTotal Iten 7 52,700\nTotal Disc. 800\nTotal Delanja 51,900\nTunei 55.000\nKenbalian 3,100\nPPN( 0)\nTgl. 10-01-2026 21:04:06 V.2025.11.6\nMEMBER : Custoner Alfamurt\nPotensi Poin Jika Ania Member 259\nKRITIK&SARAN: 500959\nSMS/UA:081110640888"
+  },
+  {
+    "file": "images.jpeg",
+    "ms": 37291,
+    "engine": "PaddleOCR PP-OCRv6",
+    "confidence": 99.00881797075272,
+    "chars": 216,
+    "receipt": "receipt-structure-plus-confidence",
+    "paddle": "completed",
+    "paddleUsed": true,
+    "warnings": [
+      "1 karakter tunggal ambigu (bisa kode, inisial, varian, atau noise); tidak dihapus otomatis.",
+      "4 baris berbeda antara Tesseract dan PaddleOCR; perlu pemeriksaan visual.",
+      "Batas perspektif dokumen tidak terdeteksi dengan yakin; koreksi perspektif mungkin tidak diterapkan."
+    ],
+    "text": "Tanggal :07-04-2025 19:05\nMode : Dine In\n1 Mujair Goreng 16.000\n1 Kangkung 10.000\n1 Nasi Putih 6.000\n1 Teh Tawar 2.000\nHangat\n2 Jengkol 4.000\n6 item\nSubtotal : 38.000\nGrand Total : 38.000\nCash : 38.000\nPowered by ESB"
+  }
+]

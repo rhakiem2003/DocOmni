@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: docomni
+    plan: free
+    runtime: node
+    repo: https://github.com/rhakiem2003/DocOmni.git
+    branch: main
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Render injects PORT; HOST must be 0.0.0.0 or the container never binds.
+      - key: HOST
+        value: 0.0.0.0
+      - key: NODE_VERSION
+        value: 20.19.0
+      # Same-origin requests are accepted automatically, so this may stay empty.
+      - key: ALLOWED_ORIGINS
+        sync: false

@@ -1,0 +1,27 @@
+{
+  "sourceImage": "warung-pasta.jpg",
+  "sha256": "56B1424B1883DD6D6D1220C68F2DBA5747A19E151F4FB42190BC4F97A3DD2B40",
+  "reference": {
+    "merchant": "Warung Pasta",
+    "branch": "KEMANG",
+    "table": "32",
+    "guestCount": "2",
+    "date": "16-11-15",
+    "time": "16:04:52",
+    "items": [
+      { "qty": "1", "item": "Cheezy Freezy H", "amount": "25.000" },
+      { "qty": "1", "item": "Red Bull H", "amount": "25.000" },
+      { "qty": "1", "item": "Lemon Tea", "amount": "11.000" },
+      { "qty": "1", "item": "Cappucinno Frozen", "amount": "19.000" }
+    ],
+    "subtotal": "80.000",
+    "service": "4.000",
+    "tax": "8.400",
+    "total": "92.400"
+  },
+  "annotationNotes": [
+    "Ground truth ditranskripsi manual dari gambar asli; ejaan menu dipertahankan sesuai cetakan, termasuk Cappucinno.",
+    "Nilai tanggal dibaca 16-11-15 dan waktu 16:04:52.",
+    "Nominal menggunakan pemisah ribuan titik sebagaimana tercetak."
+  ]
+}
