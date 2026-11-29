@@ -159,3 +159,32 @@ PDF page rendering uses PDF.js and @napi-rs/canvas. Visual conversion is limited
 ## Universal OCR R&D
 
 The independent vision-engine roadmap is in [DOCOMNI_VISION_ENGINE.md](DOCOMNI_VISION_ENGINE.md). Its printed-text benchmark is balanced across reports/articles, books/papers, letters/contracts/forms, tables/statements/spreadsheets, presentations/diagrams, business documents, receipts, and mixed PDFs. Receipt-specific extraction is a specialist adapter, not the generic OCR core.
+
+## Deploy — free hosting
+
+The server binds `127.0.0.1` by default so a local instance is never exposed. A hosted
+container must set `HOST=0.0.0.0`; `PORT` is read from the environment.
+
+CORS is resolved per request. The deployed app accepts its own origin automatically, so no
+extra configuration is needed for the normal same-origin UI. Set `ALLOWED_ORIGINS` to a
+comma-separated list only if a separate frontend must call the API cross-origin.
+
+[![Deploy to Render](https://img.shields.io/badge/Deploy%20to-Render-46A358?logo=render&logoColor=white)](https://render.com/deploy?repo=https://github.com/rhakiem2003/DocOmni)
+
+`render.yaml` in this repository defines the free web service, so the button above needs no
+manual form: it creates the service, runs `npm ci --omit=dev`, starts `node server.js`, and
+points the health check at `/api/health`.
+
+Koyeb, Railway and Fly.io can build the included `Dockerfile` directly. The image is
+`node:20-bookworm-slim`, listens on `PORT=10000`, and carries its own health check.
+PaddleOCR is intentionally excluded from the image — it needs a Python virtualenv, and the
+app degrades to Tesseract when it is absent.
+
+Two limits matter before you advertise a public URL:
+
+- Render's free plan has 512 MB RAM and sleeps after 15 idle minutes, so the first request
+  after a gap takes roughly a minute. OCR on a large scan can exceed that budget; a photo or
+  multi-page receipt is better served by the Docker/Koyeb route.
+- There is no authentication in this build. Uploaded files stay in memory and are never
+  written to disk, but anyone who knows the URL can make the server spend CPU on their
+  documents. Add a password or request limiter before sharing widely.
