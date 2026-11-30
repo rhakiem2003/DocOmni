@@ -75,10 +75,13 @@ function docxSectionForPage(page, index) {
     children: [
       new Paragraph({
         alignment: 'center',
-        spacing: { before: 0, after: 0, line: 1, lineRule: 'exact' },
+        // NEVER set lineRule 'exact' here: Word clips inline images to the
+        // exact line height, which rendered every preserved page blank.
+        spacing: { before: 0, after: 0 },
         indent: { left: 0, right: 0 },
         children: [
           new ImageRun({
+            type: 'png',
             data: page.image,
             transformation: { width: widthPx, height: heightPx }
           })

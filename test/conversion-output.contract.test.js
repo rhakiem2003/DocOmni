@@ -93,4 +93,7 @@ test('preserve-layout conversion returns visual DOCX without a text result panel
   assert.equal(data.sourceInfo.conversionMode, 'preserve-layout');
   const zip = new AdmZip(Buffer.from(data.download.dataBase64, 'base64'));
   assert.equal(zip.getEntries().filter(entry => /^word\/media\/image.*\.png$/i.test(entry.entryName)).length, 2);
+  const documentXml = zip.getEntry('word/document.xml').getData().toString('utf8');
+  assert.doesNotMatch(documentXml, /w:lineRule="exact"/,
+    'exact line rule clips inline images and renders preserved pages blank in Word');
 });

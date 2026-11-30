@@ -36,6 +36,16 @@ test('PDF to DOCX preserves every source page visually as one full-page image', 
   const documentXml = zip.getEntry('word/document.xml').getData().toString('utf8');
   assert.equal(media.length, 2);
   assert.equal((documentXml.match(/<w:drawing>/g) || []).length, 2);
+  // Regression: lineRule "exact" makes Word clip inline images to the exact
+  // line height, so every preserved page rendered blank.
+  assert.doesNotMatch(documentXml, /w:lineRule="exact"/);
+  const extents = documentXml.match(/<wp:extent[^/]*\/>/g) || [];
+  assert.equal(extents.length, 2);
+  for (const extent of extents) {
+    const cy = Number((extent.match(/cy="(\d+)"/) || [])[1]);
+    const cx = Number((extent.match(/cx="(\d+)"/) || [])[1]);
+    assert.ok(cx > 3000000 && cy > 3000000, 'image extent must be full-page size, got ' + extent);
+  }
   assert.equal(output.filename, 'layout-source_layout-preserved.docx');
   assert.ok(output.warnings.some(item => /tidak dapat dipilih atau diedit/i.test(item)));
 });
