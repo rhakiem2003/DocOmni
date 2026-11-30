@@ -8,6 +8,10 @@ __pycache__/
 uploads/
 backups/
 test/artifacts/
+cloudflared*.log
+server-restart.log
+server-restart.err.log
+public-live-convert.json
 
 # Large binary language data (tesseract.js fetches its own copies at runtime)
 *.traineddata

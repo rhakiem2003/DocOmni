@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test --test-concurrency=1 test/api.integration.test.js test/document-engine.test.js test/structured-data.test.js test/image-preprocessing.test.js test/crop-batch.test.js test/receipt-golden.test.js test/ocr-language-audit.test.js test/retail-receipt-parser.test.js test/ocr-fast-path.test.js test/pdf-scan.test.js test/layout-converter.test.js test/document-classifier.test.js",
+    "test": "node --test --test-concurrency=1 test/api.integration.test.js test/conversion-output.contract.test.js test/document-engine.test.js test/structured-data.test.js test/image-preprocessing.test.js test/crop-batch.test.js test/receipt-golden.test.js test/ocr-language-audit.test.js test/retail-receipt-parser.test.js test/ocr-fast-path.test.js test/pdf-scan.test.js test/layout-converter.test.js test/document-classifier.test.js",
     "test:ui": "node test/ui-smoke.js"
   },
   "overrides": {

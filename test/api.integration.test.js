@@ -8,7 +8,7 @@ const app = require('../server');
 
 const fixture = path.join(__dirname, 'fixtures', 'GAHub-PRD-V2-Astryx-V1-1.pdf');
 
-test('POST /api/convert extracts the uploaded PDF and returns a real DOCX file', async t => {
+test('POST /api/convert returns a real DOCX file without an extracted-text preview', async t => {
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -25,13 +25,14 @@ test('POST /api/convert extracts the uploaded PDF and returns a real DOCX file',
 
   assert.equal(response.status, 200);
   assert.equal(data.success, true);
-  assert.match(data.result, /GAHub/);
-  assert.match(data.result, /Perbandingan Platform/);
-  assert.match(data.result, /Platform\tKeputusan\tAlasan Singkat/);
-  assert.equal(data.sourceInfo.pageCount, 2);
-  assert.ok(data.sourceInfo.characterCount > 1500);
+  assert.equal(data.result, '');
+  assert.equal(data.contentDisplay, 'none');
   assert.equal(data.download.filename, 'GAHub-PRD-V2-Astryx-V1-1_converted.docx');
   assert.equal(Buffer.from(data.download.dataBase64, 'base64').subarray(0, 2).toString(), 'PK');
+  const mammoth = require('mammoth');
+  const docx = await mammoth.extractRawText({ buffer: Buffer.from(data.download.dataBase64, 'base64') });
+  assert.match(docx.value, /GAHub/);
+  assert.match(docx.value, /Perbandingan Platform/);
 });
 
 
@@ -52,14 +53,12 @@ test('POST /api/convert in preserve mode creates a visual DOCX with one page ima
   const data = await response.json();
   assert.equal(response.status, 200);
   assert.equal(data.success, true);
-  assert.match(data.result, /GAHub/);
-  assert.match(data.result, /Perbandingan Platform/);
+  assert.equal(data.result, '');
+  assert.equal(data.contentDisplay, 'none');
   assert.equal(data.sourceInfo.conversionMode, 'preserve-layout');
   assert.equal(data.sourceInfo.layoutPreserved, true);
   assert.equal(data.sourceInfo.editableText, false);
-  assert.equal(data.sourceInfo.characterCount, data.result.length);
-  assert.ok(data.sourceInfo.characterCount > 1500);
-  assert.doesNotMatch(data.result, /Konversi visual selesai/);
+  assert.equal(data.sourceInfo.pageCount, 2);
   assert.equal(data.download.layoutMethod, 'full-page-image');
   assert.equal(data.download.pageCount, 2);
   assert.equal(Buffer.from(data.download.dataBase64, 'base64').subarray(0, 2).toString(), 'PK');
@@ -68,7 +67,7 @@ test('POST /api/convert in preserve mode creates a visual DOCX with one page ima
   assert.equal(zip.getEntries().filter(entry => /^word\/media\/image.*\.png$/i.test(entry.entryName)).length, 2);
 });
 
-test('POST /api/convert to Excel exports detected tables and cells instead of a single text column', async t => {
+test('POST /api/convert to Excel creates one worksheet for the whole document', async t => {
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -83,23 +82,32 @@ test('POST /api/convert to Excel exports detected tables and cells instead of a 
   const data = await response.json();
   assert.equal(response.status, 200);
   assert.equal(data.success, true);
-  assert.equal(data.conversionInfo.mode, 'structured-data');
+  assert.equal(data.result, '');
+  assert.equal(data.conversionInfo.mode, 'document-workbook');
+  assert.equal(data.conversionInfo.singleSheet, true);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(Buffer.from(data.download.dataBase64, 'base64'));
+  assert.equal(workbook.worksheets.length, 1);
+  assert.equal(workbook.worksheets[0].name, 'GAHub-PRD-V2-Astryx-V1-1');
   const sheet = workbook.worksheets[0];
-  assert.deepEqual(sheet.getRow(1).values.slice(1), ['Platform', 'Keputusan', 'Alasan Singkat']);
-  assert.equal(sheet.rowCount, 5);
-  assert.equal(sheet.getRow(2).getCell(1).value, 'Webapp PWA');
+  assert.equal(sheet.getCell('A1').value, 'GAHub');
+  let tableHeaderFound = false;
+  sheet.eachRow(row => {
+    const values = row.values.slice(1).map(String);
+    if (values.includes('Platform') && values.includes('Keputusan') && values.includes('Alasan Singkat')) tableHeaderFound = true;
+  });
+  assert.ok(tableHeaderFound, 'the tab-delimited table row must keep its cells in one row');
+  assert.ok(sheet.rowCount > 5);
 });
 
-test('POST /api/convert to Excel returns every extracted row in the result panel, not a 20-row preview', async t => {
+test('POST /api/convert to Excel keeps every source row in the single sheet', async t => {
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise(resolve => server.close(resolve)));
 
-  const rows = ['Invoice;Vendor;Amount'];
+  const rows = ['Invoice,Vendor,Amount'];
   for (let index = 1; index <= 25; index++) {
-    rows.push(`INV-${index};PT Vendor ${index};${index}000`);
+    rows.push(`INV-${index},PT Vendor ${index},${index}000`);
   }
   const form = new FormData();
   form.append('file', new Blob([rows.join('\r\n')], { type: 'text/csv' }), 'twenty-five-invoices.csv');
@@ -110,10 +118,14 @@ test('POST /api/convert to Excel returns every extracted row in the result panel
   const data = await response.json();
   assert.equal(response.status, 200);
   assert.equal(data.success, true);
-  assert.match(data.result, /INV-1\b/);
-  assert.match(data.result, /INV-20\b/);
-  assert.match(data.result, /INV-25\b/);
-  assert.equal(data.tables?.length ?? 1, 1);
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(Buffer.from(data.download.dataBase64, 'base64'));
+  assert.equal(workbook.worksheets.length, 1);
+  const sheet = workbook.worksheets[0];
+  assert.equal(sheet.name, 'twenty-five-invoices');
+  assert.deepEqual(sheet.getRow(1).values.slice(1), ['Invoice', 'Vendor', 'Amount']);
+  assert.equal(sheet.getRow(2).getCell(1).value, 'INV-1');
+  assert.equal(sheet.getRow(26).getCell(1).value, 'INV-25');
 });
 
 test('POST /api/convert with same source and target format returns an unchanged byte copy', async t => {
@@ -129,11 +141,9 @@ test('POST /api/convert with same source and target format returns an unchanged 
   });
   const data = await response.json();
   assert.equal(response.status, 200);
-  assert.match(data.result, /GAHub/);
-  assert.match(data.result, /Perbandingan Platform/);
-  assert.equal(data.sourceInfo.characterCount, data.result.length);
-  assert.ok(data.sourceInfo.characterCount > 1500);
-  assert.doesNotMatch(data.result, /Berkas disalin apa adanya/);
+  assert.equal(data.success, true);
+  assert.equal(data.result, '');
+  assert.equal(data.contentDisplay, 'none');
   assert.equal(data.sourceInfo.conversionMode, 'copy-original');
   assert.deepEqual(Buffer.from(data.download.dataBase64, 'base64'), source);
 });

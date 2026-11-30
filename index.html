@@ -428,7 +428,7 @@
                             <i data-lucide="clipboard-list" class="w-4 h-4 text-indigo-400"></i>
                             <span id="result-panel-title">Hasil Teks / Tabel</span>
                         </h3>
-                        <button onclick="copyResultToClipboard()" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl transition flex items-center space-x-1.5 shadow-md shadow-indigo-600/20">
+                        <button id="copy-result-button" onclick="copyResultToClipboard()" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl transition flex items-center space-x-1.5 shadow-md shadow-indigo-600/20">
                             <i data-lucide="copy" class="w-3.5 h-3.5"></i>
                             <span>Salin Hasil</span>
                         </button>
@@ -436,11 +436,16 @@
 
                     <div class="flex-grow relative">
                         <textarea id="result-text-output" class="w-full h-full bg-slate-950/80 border border-slate-800 rounded-2xl p-4 text-xs font-mono-tabular text-slate-200 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500/50 leading-relaxed" placeholder="Hasil ekstraksi akan tampil di sini..." readonly></textarea>
+                        <div id="result-file-ready" class="hidden w-full h-full bg-slate-950/80 border border-emerald-800/50 rounded-2xl p-6 flex-col items-center justify-center text-center space-y-4">
+                            <i data-lucide="file-check-2" class="w-14 h-14 text-emerald-400 mx-auto"></i>
+                            <p class="text-sm font-semibold text-slate-100" id="file-ready-title">Berkas hasil konversi siap diunduh</p>
+                            <p class="text-xs text-slate-400 space-y-1" id="file-ready-detail"></p>
+                        </div>
                     </div>
 
                     <div class="flex items-center justify-between pt-3 border-t border-slate-800">
                         <span id="result-meta" class="text-xs text-slate-500">Teks hasil ekstraksi dokumen</span>
-                        <button onclick="downloadResultFile()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl transition flex items-center space-x-2 border border-slate-700">
+                        <button onclick="downloadResultFile()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl transition flex items-center space-x-2 border border-emerald-500/40">
                             <i data-lucide="download" class="w-3.5 h-3.5"></i>
                             <span id="download-label">Unduh Berkas</span>
                         </button>
@@ -732,7 +737,7 @@
                     alert(data.error || 'Dokumen gagal diproses.');
                     return;
                 }
-                showResultWorkspace('Hasil Ekstraksi & Konversi (' + selectedFormat.toUpperCase() + ')', data.result, data.download, data.sourceInfo);
+                showResultWorkspace('Hasil Konversi (' + selectedFormat.toUpperCase() + ')', '', data.download, data.sourceInfo, { contentDisplay: data.contentDisplay || 'none' });
                 if (data.warnings && data.warnings.length) showToast(data.warnings[0]);
             } catch (err) {
                 console.error(err);
@@ -770,10 +775,30 @@
             }
         }
 
-        function showResultWorkspace(title, content, download, sourceInfo) {
+        function showResultWorkspace(title, content, download, sourceInfo, options = {}) {
             currentDownload = download || null;
             document.getElementById('result-panel-title').textContent = title;
-            document.getElementById('result-text-output').value = content || '';
+            const textarea = document.getElementById('result-text-output');
+            textarea.value = content || '';
+            const fileReadyPanel = document.getElementById('result-file-ready');
+            const copyButton = document.getElementById('copy-result-button');
+            const fileReady = options.contentDisplay === 'none' && Boolean(currentDownload);
+            textarea.classList.toggle('hidden', fileReady);
+            if (fileReadyPanel) {
+                fileReadyPanel.classList.toggle('hidden', !fileReady);
+                fileReadyPanel.classList.toggle('flex', fileReady);
+                if (fileReady) {
+                    const sizeKb = (currentDownload.sizeBytes / 1024).toFixed(1);
+                    const mode = (sourceInfo && sourceInfo.conversionMode) || '';
+                    const modeLabel = mode === 'preserve-layout' ? 'Tampilan visual dipertahankan (halaman berupa gambar)'
+                        : mode === 'copy-original' ? 'Berkas asli disalin tanpa perubahan'
+                        : mode === 'document-workbook' ? 'Seluruh dokumen disusun dalam satu sheet Excel'
+                        : 'Konten teks disusun ulang agar dapat diedit';
+                    document.getElementById('file-ready-title').textContent = 'Berkas .' + currentDownload.filename.split('.').pop() + ' siap diunduh';
+                    document.getElementById('file-ready-detail').textContent = currentDownload.filename + ' · ' + sizeKb + ' KB · ' + modeLabel;
+                }
+            }
+            if (copyButton) copyButton.classList.toggle('hidden', fileReady);
             const sourceName = currentFile ? currentFile.name : (sourceInfo && sourceInfo.filename) || 'dokumen';
             document.getElementById('result-filename-badge').textContent = sourceName;
             const imgDisplay = document.getElementById('preview-image-display');
@@ -813,12 +838,16 @@
                       ' · glyph ambigu ' + Number(audit.ambiguousGlyphCount || 0) +
                       ' · noise ' + Number(audit.noiseCount || 0)
                     : '';
-                if (sourceInfo && sourceInfo.conversionMode === 'preserve-layout') {
-                    meta.textContent = 'Tampilan visual dipertahankan' + pages + ' Â· halaman berupa gambar, bukan teks editable';
+                if (fileReady) {
+                    meta.textContent = 'Berkas ' + currentDownload.filename + ' siap diunduh' + pages;
+                } else if (sourceInfo && sourceInfo.conversionMode === 'preserve-layout') {
+                    meta.textContent = 'Tampilan visual dipertahankan' + pages + ' · halaman berupa gambar, bukan teks editable';
                 } else if (sourceInfo && sourceInfo.conversionMode === 'copy-original') {
                     meta.textContent = 'Berkas asli disalin tanpa perubahan layout atau konten.';
                 } else if (sourceInfo && sourceInfo.conversionMode === 'structured-data') {
                     meta.textContent = (sourceInfo.tableCount || 0) + ' tabel/dataset dibuat dari struktur dokumen' + pages;
+                } else if (sourceInfo && sourceInfo.conversionMode === 'document-workbook') {
+                    meta.textContent = 'Seluruh dokumen disimpan dalam satu sheet Excel' + pages;
                 } else {
                     meta.textContent = count + ' karakter berhasil diekstrak' + pages + prepLabel + auditLabel;
                 }
@@ -834,7 +863,8 @@
                 content: content,
                 dataURL: fileDataURL,
                 download: currentDownload,
-                sourceInfo: sourceInfo || null
+                sourceInfo: sourceInfo || null,
+                contentDisplay: options.contentDisplay || 'text'
             });
             renderHistoryTable();
         }
@@ -1297,7 +1327,7 @@
             const item = historyList[idx];
             currentFile = { name: item.name, type: '' };
             fileDataURL = item.dataURL;
-            showResultWorkspace(item.activity, item.content, item.download, item.sourceInfo);
+            showResultWorkspace(item.activity, item.content, item.download, item.sourceInfo, { contentDisplay: item.contentDisplay || 'text' });
         }
     </script>
 </body>

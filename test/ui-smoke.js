@@ -36,12 +36,17 @@ const app = require('../server');
     await page.getByRole('button', { name: 'Proses Konversi Aman' }).click();
     await page.locator('#result-workspace').waitFor({ state: 'visible' });
 
-    const extracted = await page.locator('#result-text-output').inputValue();
-    assert.match(extracted, /GAHub/);
-    assert.match(extracted, /Perbandingan Platform/);
-    assert.match(extracted, /Android Native/);
-    assert.ok(extracted.length > 1500, `only ${extracted.length} characters were displayed`);
-    assert.doesNotMatch(extracted, /Konten dokumen berhasil diekstrak dari/);
+    const convertedFileReady = page.locator('#result-file-ready');
+    await convertedFileReady.waitFor({ state: 'visible' });
+    const fileReadyText = await convertedFileReady.innerText();
+    assert.match(fileReadyText, /siap diunduh/i);
+    assert.match(fileReadyText, /\.docx/i);
+    assert.match(await convertedFileReady.locator('#file-ready-detail').innerText(), /_converted\.docx/);
+    assert.equal(await page.locator('#result-text-output').isVisible(), false,
+      'Convert must not show an extracted-text preview panel');
+    assert.equal(await page.locator('#result-text-output').inputValue(), '');
+    assert.equal(await page.locator('#copy-result-button').isVisible(), false);
+    assert.match(await page.locator('#result-meta').textContent(), /siap diunduh/i);
     assert.match(await page.locator('#download-label').textContent(), /docx/i);
     assert.equal(await page.locator('#history-table-body td').first().textContent(), maliciousName);
     assert.equal(await page.locator('#history-table-body img').count(), 0);
@@ -148,8 +153,8 @@ const app = require('../server');
     console.log(JSON.stringify({
       status: 'PASS',
       url: baseUrl,
-      pdfCharacters: extracted.length,
-      pdfContainsExpectedSections: true,
+      conversionShowsFileReady: true,
+      conversionShowsExtractedText: false,
       downloadedFile: path.basename(outputPath),
       downloadedDocxReopened: true,
       ocrText,

@@ -2,7 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const path = require('node:path');
 const AdmZip = require('adm-zip');
-const { extractDocumentText, createOutputFile, SUPPORTED_INPUTS } = require('./document-engine');
+const { extractDocumentText, createOutputFile, createConversionWorkbook, SUPPORTED_INPUTS } = require('./document-engine');
 const { createLayoutPreservingFile } = require('./layout-converter');
 const { extractStructuredData, createStructuredExport, SUPPORTED_DATA_INPUTS } = require('./structured-data-engine');
 const { paddleStatus } = require('./paddle-ocr-engine');
@@ -99,12 +99,13 @@ function getSourceInfo(file, extracted) {
   };
 }
 
-async function processDocument(req, res, defaultFormat) {
+async function processDocument(req, res, defaultFormat, purpose = 'convert') {
   if (!req.file) return res.status(400).json({ success: false, error: 'Pilih satu berkas terlebih dahulu.' });
   if (!validateFileSignature(req.file)) {
     return res.status(400).json({ success: false, error: 'Isi berkas tidak cocok dengan ekstensi. Berkas mungkin rusak atau formatnya salah.' });
   }
 
+  const isExtraction = purpose === 'extract';
   const sourceName = safeDisplayName(req.file.originalname);
   const extension = path.extname(sourceName).toLowerCase();
   const targetFormat = String(req.body.targetFormat || defaultFormat).toLowerCase().replace(/^\./, '');
@@ -114,20 +115,19 @@ async function processDocument(req, res, defaultFormat) {
     return res.status(400).json({ success: false, error: 'Format tujuan tidak didukung.' });
   }
 
-  // Same-format conversion keeps the original bytes for download, but the
-  // result panel must still contain the document's real extracted text.
-  // Never replace the output with a success/status message.
+  const mime = {
+    pdf: 'application/pdf',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    txt: 'text/plain; charset=utf-8',
+    md: 'text/markdown; charset=utf-8'
+  }[targetFormat];
+
+  // Same-format conversion keeps the original bytes for download. It never
+  // runs extraction — Convert delivers a file, Extract Text delivers text.
   if (extension === '.' + targetFormat) {
-    const extracted = await extractDocumentText(req.file.buffer, sourceName);
     const base = path.basename(sourceName, extension).replace(/[^a-zA-Z0-9_-]+/g, '_') || 'document';
-    const mime = {
-      pdf: 'application/pdf',
-      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      txt: 'text/plain; charset=utf-8',
-      md: 'text/markdown; charset=utf-8'
-    }[targetFormat];
     const download = {
       filename: base + '_copy.' + targetFormat,
       mimeType: mime,
@@ -136,6 +136,22 @@ async function processDocument(req, res, defaultFormat) {
       conversionMode: 'copy-original',
       layoutMethod: 'original-file-copy'
     };
+    if (!isExtraction) {
+      return res.json({
+        success: true,
+        result: '',
+        contentDisplay: 'none',
+        sourceInfo: {
+          filename: sourceName, sizeBytes: req.file.size, type: extension.slice(1),
+          pageCount: null, characterCount: null, hasText: null,
+          conversionMode: 'copy-original', layoutPreserved: true
+        },
+        warnings: [],
+        download,
+        conversionInfo: { mode: 'copy-original', layoutPreserved: true, editable: true }
+      });
+    }
+    const extracted = await extractDocumentText(req.file.buffer, sourceName);
     return res.json({
       success: true,
       result: extracted.text,
@@ -151,7 +167,39 @@ async function processDocument(req, res, defaultFormat) {
     });
   }
 
-  // Excel output is a data-conversion task: extract real tables/datasets, not a column of OCR lines.
+  // Excel output for Convert is a document workbook: ONE worksheet holding
+  // the full document. Per-table worksheets belong to Extract Data only.
+  if (targetFormat === 'xlsx' && !isExtraction) {
+    const ocrMode = ['fast', 'deep'].includes(req.body.ocrMode) ? req.body.ocrMode : 'auto';
+    const extracted = await extractDocumentText(req.file.buffer, sourceName, { speedMode: ocrMode !== 'deep' });
+    if (!extracted.hasText) {
+      return res.status(422).json({
+        success: false,
+        error: 'Tidak ada teks yang dapat dibaca dari berkas ini untuk disusun ke Excel.',
+        sourceInfo: { filename: sourceName, sizeBytes: req.file.size, type: extension.slice(1), pageCount: extracted.pageCount },
+        warnings: extracted.warnings || []
+      });
+    }
+    const download = await createConversionWorkbook(extracted.text, sourceName, extension);
+    return res.json({
+      success: true,
+      result: '',
+      contentDisplay: 'none',
+      sourceInfo: {
+        filename: sourceName, sizeBytes: req.file.size, type: extension.slice(1),
+        pageCount: extracted.pageCount ?? null,
+        characterCount: extracted.characterCount,
+        hasText: extracted.hasText,
+        conversionMode: 'document-workbook',
+        layoutPreserved: false
+      },
+      warnings: extracted.warnings || [],
+      download,
+      conversionInfo: { mode: 'document-workbook', singleSheet: true, layoutPreserved: false, editable: true }
+    });
+  }
+
+  // Extract Data keeps the structured-table pipeline (one sheet per table).
   if (targetFormat === 'xlsx') {
     const ocrMode = ['fast', 'deep'].includes(req.body.ocrMode) ? req.body.ocrMode : 'auto';
     const structured = await extractStructuredData(req.file.buffer, sourceName, { ocrMode });
@@ -202,9 +250,31 @@ async function processDocument(req, res, defaultFormat) {
   if (conversionMode === 'preserve') {
     try {
       const download = await createLayoutPreservingFile(targetFormat, req.file.buffer, sourceName);
-      // Preserve the visual file for download while still showing the real
-      // source text in the output panel. Extraction is best-effort here:
-      // a visual conversion remains useful even if text cannot be read.
+      if (!isExtraction) {
+        // Convert delivers the visual file only; no extracted-text preview.
+        return res.json({
+          success: true,
+          result: '',
+          contentDisplay: 'none',
+          sourceInfo: {
+            filename: sourceName, sizeBytes: req.file.size, type: extension.slice(1),
+            pageCount: download.pageCount ?? null,
+            characterCount: null, hasText: null,
+            conversionMode: download.conversionMode,
+            layoutMethod: download.layoutMethod,
+            editableText: download.editableText ?? false,
+            layoutPreserved: true
+          },
+          warnings: [...(download.warnings || [])],
+          download,
+          conversionInfo: {
+            mode: download.conversionMode,
+            layoutMethod: download.layoutMethod,
+            editableText: download.editableText ?? false
+          }
+        });
+      }
+      // Extraction still needs the real source text next to the visual file.
       let extracted = null;
       let extractionWarning = null;
       try {
@@ -264,7 +334,8 @@ async function processDocument(req, res, defaultFormat) {
   ];
   return res.json({
     success: true,
-    result: extracted.text,
+    result: isExtraction ? extracted.text : '',
+    contentDisplay: isExtraction ? 'text' : 'none',
     sourceInfo: {
       ...getSourceInfo(req.file, extracted),
       conversionMode: 'editable-reflow',
@@ -306,12 +377,12 @@ app.get('/api/health', (req, res) => {
 });
 
 app.post('/api/convert', upload.single('file'), async (req, res, next) => {
-  try { await processDocument(req, res, 'pdf'); }
+  try { await processDocument(req, res, 'pdf', 'convert'); }
   catch (error) { next(error); }
 });
 
 app.post('/api/extract', upload.single('file'), async (req, res, next) => {
-  try { await processDocument(req, res, 'txt'); }
+  try { await processDocument(req, res, 'txt', 'extract'); }
   catch (error) { next(error); }
 });
 

@@ -243,6 +243,64 @@ async function createPdf(text) {
   return Buffer.concat(chunks);
 }
 
+function splitDelimitedLine(line, delimiter) {
+  const cells = [];
+  let current = '';
+  let inQuotes = false;
+  for (let index = 0; index < line.length; index++) {
+    const char = line[index];
+    if (inQuotes) {
+      if (char === '"') {
+        if (line[index + 1] === '"') { current += '"'; index += 1; }
+        else inQuotes = false;
+      } else current += char;
+    } else if (char === '"') inQuotes = true;
+    else if (char === delimiter) { cells.push(current.trim()); current = ''; }
+    else current += char;
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function conversionLineCells(line, extension, csvDelimiter) {
+  if (line === '') return [''];
+  if (extension === '.tsv' || line.includes('\t')) return line.split('\t').map(cell => cell.trim());
+  if (csvDelimiter) return splitDelimitedLine(line, csvDelimiter);
+  if (/\S {2,}\S/.test(line)) return line.trim().split(/ {2,}/);
+  return [line];
+}
+
+// Convert-to-Excel must produce ONE worksheet holding the whole document —
+// never one sheet per detected fragment (that is Extract Data's job).
+async function createConversionWorkbook(text, sourceName, extension = '') {
+  const workbook = new ExcelJS.Workbook();
+  const base = outputBaseName(sourceName);
+  const sheetName = base.replace(/[\\/?*[\]:]/g, ' ').trim().slice(0, 31) || 'Document';
+  const sheet = workbook.addWorksheet(sheetName);
+  const lines = normalizeText(text).split('\n');
+  let csvDelimiter = null;
+  if (extension === '.csv' || extension === '.tsv') {
+    const head = String(lines.find(line => line.trim()) || '');
+    const tabs = (head.match(/\t/g) || []).length;
+    const semis = (head.match(/;/g) || []).length;
+    const commas = (head.match(/,/g) || []).length;
+    csvDelimiter = tabs >= semis && tabs >= commas && tabs > 0 ? '\t' : (semis > commas ? ';' : ',');
+  }
+  for (const line of lines) sheet.addRow(conversionLineCells(line, extension, csvDelimiter));
+  const widest = Math.max(...sheet.columns.map(column => String(column.values && column.values[1] || '').length), 10);
+  sheet.columns.forEach(column => { column.width = Math.min(Math.max(widest + 2, 14), 90); });
+  const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+  return {
+    filename: `${base}_converted.xlsx`,
+    mimeType: OUTPUT_MIME.xlsx,
+    dataBase64: buffer.toString('base64'),
+    sizeBytes: buffer.length,
+    conversionMode: 'document-workbook',
+    layoutMethod: 'single-worksheet',
+    sheetCount: 1
+  };
+}
+
 async function createOutputFile(format, text, sourceName) {
   const extension = String(format || 'txt').toLowerCase().replace(/^\./, '');
   if (!Object.hasOwn(OUTPUT_MIME, extension)) throw new Error(`Unsupported output format: ${extension}`);
@@ -298,4 +356,4 @@ async function createOutputFile(format, text, sourceName) {
   };
 }
 
-module.exports = { extractDocumentText, createOutputFile, SUPPORTED_INPUTS, OUTPUT_MIME };
+module.exports = { extractDocumentText, createOutputFile, createConversionWorkbook, SUPPORTED_INPUTS, OUTPUT_MIME };
