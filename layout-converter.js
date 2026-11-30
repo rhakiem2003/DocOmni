@@ -4,7 +4,14 @@ const PptxGenJS = require('pptxgenjs');
 const PDFDocument = require('pdfkit');
 const imageSize = require('image-size');
 const { createCanvas, loadImage } = require('@napi-rs/canvas');
-const { renderPdfPages } = require('./pdf-render-engine');
+const { renderPdfPages, extractPdfTextGeometry } = require('./pdf-render-engine');
+const {
+  geometryRowsToBlocks,
+  textLinesToBlocks,
+  blocksToDocx,
+  blocksToPptx,
+  countTables
+} = require('./layout-rebuild-engine');
 
 const VISUAL_OUTPUTS = new Set(['pdf', 'docx', 'pptx']);
 const MIME = {
@@ -219,6 +226,133 @@ async function imageToPptx(normalized, sourceName) {
   }], sourceName);
 }
 
+async function rebuildPdfLayout(buffer, sourceName, target, options = {}) {
+  const geometry = await extractPdfTextGeometry(buffer);
+  if (!geometry.pages.length) {
+    throw new Error('PDF tidak memiliki halaman yang dapat diproses.');
+  }
+  const emptyPages = geometry.pages.filter(page => !(page.rows || []).length);
+  let rendered = null;
+  if (emptyPages.length) {
+    rendered = await renderPdfPages(buffer, {
+      maxScannedPages: Math.min(40, geometry.pages.length),
+      scale: options.scale || 2,
+      maxDimension: options.maxDimension || 2800,
+      maxPixels: options.maxPixels || 6000000
+    });
+  }
+  const pagesBlocks = geometry.pages.map(page => {
+    const blocks = geometryRowsToBlocks(page.rows);
+    if (!blocks.length) {
+      const renderedPage = rendered?.pages.find(candidate => candidate.pageNumber === page.pageNumber);
+      if (renderedPage?.image) {
+        blocks.push({
+          type: 'pageImage',
+          image: renderedPage.image,
+          widthPoints: page.widthPoints,
+          heightPoints: page.heightPoints
+        });
+      }
+    }
+    return { blocks, page };
+  });
+
+  const hasEditableContent = pagesBlocks.some(({ blocks }) =>
+    blocks.some(block => block.type !== 'pageImage'));
+  if (!hasEditableContent) {
+    // Fully scanned document: try OCR so the result is still editable.
+    const images = pagesBlocks.map(({ blocks }) => blocks.find(block => block.type === 'pageImage')).filter(Boolean);
+    if (images.length) {
+      try {
+        const { recognizeImage } = require('./ocr-engine');
+        let recovered = false;
+        for (const record of pagesBlocks) {
+          const imageBlock = record.blocks.find(block => block.type === 'pageImage');
+          if (!imageBlock) continue;
+          const ocr = await recognizeImage(imageBlock.image, { speedMode: true });
+          const lines = String(ocr?.text || '').split('\n');
+          const blocks = textLinesToBlocks(lines);
+          if (blocks.length) {
+            record.blocks = blocks;
+            record.ocrReconstructed = true;
+            recovered = true;
+          }
+        }
+        if (!recovered) {
+          throw new Error(
+            'PDF ini hasil pindai tanpa teks yang terbaca dan OCR tidak memperoleh konten; ' +
+            'gunakan Extract Text/OCR dulu, lalu konversi dari teks tersebut.'
+          );
+        }
+      } catch (error) {
+        if (/hasil pindai/.test(String(error?.message))) throw error;
+        throw new Error(
+          'PDF hasil pindai belum bisa direkonstruksi otomatis (OCR gagal: ' +
+          String(error?.message || error) + '). Coba mode Extract Text dengan OCR lebih dulu.'
+        );
+      }
+    } else {
+      throw new Error('Tidak ada teks yang dapat disusun ulang dari PDF ini.');
+    }
+  }
+
+  const tableCount = countTables(pagesBlocks);
+  const pageImageCount = pagesBlocks.reduce(
+    (sum, { blocks }) => sum + blocks.filter(block => block.type === 'pageImage').length, 0);
+  const ocrPageCount = pagesBlocks.filter(record => record.ocrReconstructed).length;
+  const bufferOut = target === 'docx'
+    ? await blocksToDocx(pagesBlocks, sourceName, options)
+    : await blocksToPptx(pagesBlocks, sourceName);
+  const extensionName = target === 'docx' ? 'docx' : 'pptx';
+  const warnings = [
+    'Layout direkonstruksi sebagai teks, heading, dan tabel yang dapat diedit — bukan gambar halaman.',
+    'Rekonstruksi berbasis posisi teks; presisi per-piksel terhadap sumber tidak dijamin, tetapi seluruh kata dapat dipilih dan diedit.'
+  ];
+  if (tableCount) warnings.push(tableCount + ' tabel terdeteksi dari kesejajaran kolom dan disusun ulang sebagai tabel asli.');
+  if (ocrPageCount) warnings.push(ocrPageCount + ' halaman pindai direkonstruksi dari hasil OCR; periksa ejaan dan kolomnya.');
+  if (pageImageCount) warnings.push(pageImageCount + ' halaman tanpa teks tertanam sebagai gambar karena tidak ada konten yang dapat dibaca bahkan setelah OCR.');
+  return {
+    filename: safeBaseName(sourceName) + '_layout-preserved.' + extensionName,
+    mimeType: MIME[target],
+    dataBase64: bufferOut.toString('base64'),
+    sizeBytes: bufferOut.length,
+    pageCount: pagesBlocks.length,
+    conversionMode: 'preserve-layout',
+    layoutMethod: pageImageCount ? 'editable-layout-rebuild+image-fallback' : 'editable-layout-rebuild',
+    editableText: true,
+    tableCount,
+    warnings
+  };
+}
+
+async function rebuildTextLayout(buffer, sourceName, target, options = {}) {
+  const { extractDocumentText } = require('./document-engine');
+  const extracted = await extractDocumentText(buffer, sourceName, options);
+  const lines = String(extracted.text || '').split('\n');
+  if (!lines.some(line => line.trim())) {
+    throw new Error('Tidak ada teks yang dapat disusun ulang dari berkas ini.');
+  }
+  const pagesBlocks = [{ blocks: textLinesToBlocks(lines), page: { widthPoints: 595, heightPoints: 842 } }];
+  const bufferOut = target === 'docx'
+    ? await blocksToDocx(pagesBlocks, sourceName, options)
+    : await blocksToPptx(pagesBlocks, sourceName);
+  return {
+    filename: safeBaseName(sourceName) + '_layout-preserved.' + target,
+    mimeType: MIME[target],
+    dataBase64: bufferOut.toString('base64'),
+    sizeBytes: bufferOut.length,
+    pageCount: 1,
+    conversionMode: 'preserve-layout',
+    layoutMethod: 'editable-layout-rebuild',
+    editableText: true,
+    tableCount: countTables(pagesBlocks),
+    warnings: [
+      'Layout direkonstruksi dari baris teks sumber sebagai heading, paragraf, dan tabel yang dapat diedit.',
+      'Sumber non-PDF tidak memiliki posisi kolom presisi; kolom tabel dideteksi dari tab/spasi ganda.'
+    ]
+  };
+}
+
 async function createLayoutPreservingFile(format, input, sourceName, options = {}) {
   const target = String(format || '').toLowerCase().replace(/^\./, '');
   if (!VISUAL_OUTPUTS.has(target)) {
@@ -241,22 +375,58 @@ async function createLayoutPreservingFile(format, input, sourceName, options = {
         warnings: ['PDF sumber disalin apa adanya; tidak ada layout yang dirender ulang.']
       };
     }
-    const rendered = await renderPdfForLayout(buffer, options);
-    return target === 'docx'
-      ? pagesToDocx(rendered.pages, sourceName, options)
-      : pagesToPptx(rendered.pages, sourceName);
+    return rebuildPdfLayout(buffer, sourceName, target, options);
   }
 
   if (['.png', '.jpg', '.jpeg', '.webp'].includes(extension)) {
     const normalized = await normalizeImage(buffer);
     if (target === 'pdf') return imageToPdf(normalized, sourceName);
+    // For docx/pptx, OCR the image so the preserved layout stays editable.
+    try {
+      const { recognizeImage } = require('./ocr-engine');
+      const ocr = await recognizeImage(normalized.buffer, { speedMode: true });
+      const blocks = textLinesToBlocks(String(ocr?.text || '').split('\n'));
+      if (blocks.length) {
+        const pagesBlocks = [{ blocks, page: { widthPoints: pointsForImage(normalized.width, normalized.height).width, heightPoints: pointsForImage(normalized.width, normalized.height).height } }];
+        const bufferOut = target === 'docx'
+          ? await blocksToDocx(pagesBlocks, sourceName, options)
+          : await blocksToPptx(pagesBlocks, sourceName);
+        return {
+          filename: safeBaseName(sourceName) + '_layout-preserved.' + target,
+          mimeType: MIME[target],
+          dataBase64: bufferOut.toString('base64'),
+          sizeBytes: bufferOut.length,
+          pageCount: 1,
+          conversionMode: 'preserve-layout',
+          layoutMethod: 'editable-layout-rebuild',
+          editableText: true,
+          tableCount: countTables(pagesBlocks),
+          warnings: [
+            'Gambar dibaca dengan OCR lalu disusun ulang sebagai teks/tabel yang dapat diedit; periksa akurasi katanya.',
+            'Posisi layout perkiraan dari baris OCR, bukan koordinas piksel asli.'
+          ]
+        };
+      }
+    } catch (error) {
+      // Fall through to the image-embed result below.
+    }
     if (target === 'docx') return imageToDocx(normalized, sourceName);
     return imageToPptx(normalized, sourceName);
   }
 
+  if (['.txt', '.md', '.markdown', '.csv', '.tsv', '.docx', '.doc', '.odt', '.rtf', '.html', '.htm', '.xlsx', '.xls', '.ods', '.json'].includes(extension)) {
+    if (target === 'pdf') {
+      throw new Error(
+        'Preservasi layout sumber teks/Office ke PDF belum tersedia; ' +
+        'pilih DOCX atau PPTX yang direkonstruksi penuh sebagai konten editable.'
+      );
+    }
+    return rebuildTextLayout(buffer, sourceName, target, options);
+  }
+
   throw new Error(
     'Konversi layout-preserving untuk ' + extension + ' ke ' + target +
-    ' belum tersedia pada mesin ini. Pilih mode Editable Content atau format sumber PDF/gambar.'
+    ' belum tersedia pada mesin ini. Pilih mode Editable Content atau format sumber PDF/gambar/teks.'
   );
 }
 

@@ -309,7 +309,7 @@ async function processDocument(req, res, defaultFormat, purpose = 'convert') {
       return res.status(422).json({
         success: false,
         error: String(error.message || error),
-        suggestion: 'Pilih mode Editable Content untuk membuat ulang teks/tabel yang dapat diedit, atau gunakan PDF/gambar sebagai sumber untuk preservasi visual pada build ini.'
+        suggestion: 'Pilih format tujuan DOCX atau PPTX untuk rekonstruksi layout yang dapat diedit, atau mode Editable Content untuk alur teks biasa.'
       });
     }
   }

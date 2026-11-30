@@ -24,41 +24,80 @@ async function makeTwoPagePdf() {
   return Buffer.concat(chunks);
 }
 
-test('PDF to DOCX preserves every source page visually as one full-page image', async () => {
+async function makeTablePdf() {
+  const doc = new PDFDocument({ size: 'A4', margin: 36 });
+  const chunks = [];
+  doc.on('data', chunk => chunks.push(chunk));
+  const finished = new Promise((resolve, reject) => {
+    doc.on('end', resolve);
+    doc.on('error', reject);
+  });
+  doc.fontSize(18).text('Inventory Grid');
+  const columns = [36, 220, 404];
+  const rows = [
+    ['Item', 'Location', 'Count'],
+    ['Router', 'Office A', '4'],
+    ['Laptop', 'Office A', '12'],
+    ['Monitor', 'Office B', '7']
+  ];
+  for (const row of rows) {
+    const y = doc.y;
+    row.forEach((cell, index) => doc.fontSize(11).text(cell, columns[index], y));
+    docMoveTo(doc, y + 16);
+  }
+  function docMoveTo(d, y) { d.y = y; }
+  doc.end();
+  await finished;
+  return Buffer.concat(chunks);
+}
+
+test('PDF to DOCX rebuilds an editable document: headings and paragraphs, no page images', async () => {
   const source = await makeTwoPagePdf();
   const output = await createLayoutPreservingFile('docx', source, 'layout-source.pdf');
   assert.equal(output.conversionMode, 'preserve-layout');
-  assert.equal(output.layoutMethod, 'full-page-image');
-  assert.equal(output.editableText, false);
+  assert.equal(output.layoutMethod, 'editable-layout-rebuild');
+  assert.equal(output.editableText, true);
   assert.equal(output.pageCount, 2);
   const zip = new AdmZip(Buffer.from(output.dataBase64, 'base64'));
-  const media = zip.getEntries().filter(entry => /^word\/media\/image\d+\.png$/i.test(entry.entryName));
+  assert.equal(zip.getEntries().filter(entry => /^word\/media\//i.test(entry.entryName)).length, 0,
+    'preserve must not smuggle full-page images back in');
   const documentXml = zip.getEntry('word/document.xml').getData().toString('utf8');
-  assert.equal(media.length, 2);
-  assert.equal((documentXml.match(/<w:drawing>/g) || []).length, 2);
-  // Regression: lineRule "exact" makes Word clip inline images to the exact
-  // line height, so every preserved page rendered blank.
+  assert.match(documentXml, /PAGE ONE/);
+  assert.match(documentXml, /PAGE TWO/);
+  assert.match(documentXml, /First paragraph with a visible heading/);
+  assert.match(documentXml, /w:pStyle w:val="Heading1"/, 'big type must become a real heading');
   assert.doesNotMatch(documentXml, /w:lineRule="exact"/);
-  const extents = documentXml.match(/<wp:extent[^/]*\/>/g) || [];
-  assert.equal(extents.length, 2);
-  for (const extent of extents) {
-    const cy = Number((extent.match(/cy="(\d+)"/) || [])[1]);
-    const cx = Number((extent.match(/cx="(\d+)"/) || [])[1]);
-    assert.ok(cx > 3000000 && cy > 3000000, 'image extent must be full-page size, got ' + extent);
-  }
   assert.equal(output.filename, 'layout-source_layout-preserved.docx');
-  assert.ok(output.warnings.some(item => /tidak dapat dipilih atau diedit/i.test(item)));
+  assert.ok(output.warnings.some(item => /dapat diedit/i.test(item)));
+  const mammoth = require('mammoth');
+  const text = await mammoth.extractRawText({ buffer: Buffer.from(output.dataBase64, 'base64') });
+  assert.match(text.value, /PAGE TWO/);
 });
 
-test('PDF to PPTX preserves one full-page image per slide', async () => {
+test('PDF to PPTX rebuilds editable text on slides instead of images', async () => {
   const source = await makeTwoPagePdf();
   const output = await createLayoutPreservingFile('pptx', source, 'layout-source.pdf');
   const zip = new AdmZip(Buffer.from(output.dataBase64, 'base64'));
   const slides = zip.getEntries().filter(entry => /^ppt\/slides\/slide\d+\.xml$/i.test(entry.entryName));
   const media = zip.getEntries().filter(entry => /^ppt\/media\/image.*\.png$/i.test(entry.entryName));
   assert.equal(slides.length, 2);
-  assert.equal(media.length, 2);
+  assert.equal(media.length, 0);
+  const slideOne = zip.getEntry('ppt/slides/slide1.xml').getData().toString('utf8');
+  assert.match(slideOne, /PAGE ONE/);
   assert.equal(output.pageCount, 2);
+  assert.equal(output.editableText, true);
+});
+
+test('aligned PDF columns become a real editable Word table', async () => {
+  const source = await makeTablePdf();
+  const output = await createLayoutPreservingFile('docx', source, 'grid-source.pdf');
+  const zip = new AdmZip(Buffer.from(output.dataBase64, 'base64'));
+  const documentXml = zip.getEntry('word/document.xml').getData().toString('utf8');
+  assert.ok(documentXml.includes('<w:tbl>'), 'column-aligned rows must reconstruct as <w:tbl>');
+  assert.match(documentXml, /Router/);
+  assert.match(documentXml, /Office B/);
+  assert.equal(output.editableText, true);
+  assert.ok(output.tableCount >= 1);
 });
 
 test('PDF copy does not render or alter the source bytes', async () => {
@@ -68,12 +107,20 @@ test('PDF copy does not render or alter the source bytes', async () => {
   assert.equal(output.layoutMethod, 'original-pdf-copy');
 });
 
-test('image to PDF and DOCX keeps the original image as a page instead of OCR text', async () => {
+test('image to PDF keeps the original image as a page instead of OCR text', async () => {
   const image = fs.readFileSync(path.join(__dirname, 'fixtures', 'ocr-sample.png'));
   const pdf = await createLayoutPreservingFile('pdf', image, 'source-image.png');
   assert.equal(Buffer.from(pdf.dataBase64, 'base64').subarray(0, 5).toString('ascii'), '%PDF-');
   assert.equal(pdf.layoutMethod, 'original-image-as-page');
+});
+
+test('image to DOCX yields an editable (OCR-rebuilt) or embedded-image document, never an error', async () => {
+  const image = fs.readFileSync(path.join(__dirname, 'fixtures', 'ocr-sample.png'));
   const docx = await createLayoutPreservingFile('docx', image, 'source-image.png');
+  assert.equal(docx.conversionMode, 'preserve-layout');
   const zip = new AdmZip(Buffer.from(docx.dataBase64, 'base64'));
-  assert.equal(zip.getEntries().filter(entry => /^word\/media\/image\d+\.png$/i.test(entry.entryName)).length, 1);
+  assert.ok(zip.getEntry('word/document.xml'));
+  const media = zip.getEntries().filter(entry => /^word\/media\/image\d+\.png$/i.test(entry.entryName)).length;
+  if (docx.layoutMethod === 'editable-layout-rebuild') assert.equal(media, 0);
+  else assert.equal(media, 1);
 });

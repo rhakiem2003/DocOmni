@@ -12,6 +12,8 @@ cloudflared*.log
 server-restart.log
 server-restart.err.log
 public-live-convert.json
+conversion-debug/
+test/live-*.js
 
 # Large binary language data (tesseract.js fetches its own copies at runtime)
 *.traineddata

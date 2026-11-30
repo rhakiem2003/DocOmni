@@ -83,7 +83,7 @@ test('same-format conversion returns byte copy without rendering extracted text'
   assert.deepEqual(Buffer.from(data.download.dataBase64, 'base64'), source);
 });
 
-test('preserve-layout conversion returns visual DOCX without a text result panel payload', async () => {
+test('preserve-layout conversion returns an EDITABLE DOCX rebuilt from text positions', async () => {
   const { data } = await convert({
     file: fs.readFileSync(fixture), filename: 'GAHub-PRD-V2-Astryx-V1-1.pdf', type: 'application/pdf',
     targetFormat: 'docx', conversionMode: 'preserve'
@@ -91,9 +91,13 @@ test('preserve-layout conversion returns visual DOCX without a text result panel
   assert.equal(data.success, true);
   assert.equal(data.result, '');
   assert.equal(data.sourceInfo.conversionMode, 'preserve-layout');
+  assert.equal(data.sourceInfo.editableText, true);
+  assert.equal(data.download.layoutMethod, 'editable-layout-rebuild');
   const zip = new AdmZip(Buffer.from(data.download.dataBase64, 'base64'));
-  assert.equal(zip.getEntries().filter(entry => /^word\/media\/image.*\.png$/i.test(entry.entryName)).length, 2);
+  assert.equal(zip.getEntries().filter(entry => /^word\/media\/image.*\.png$/i.test(entry.entryName)).length, 0,
+    'preserve output must be editable content, not full-page images');
   const documentXml = zip.getEntry('word/document.xml').getData().toString('utf8');
+  assert.ok(documentXml.includes('<w:tbl>'), 'the platform table must be a real Word table');
   assert.doesNotMatch(documentXml, /w:lineRule="exact"/,
-    'exact line rule clips inline images and renders preserved pages blank in Word');
+    'exact line rule clips any inline images and renders preserved pages blank in Word');
 });

@@ -134,7 +134,7 @@
                             <div class="space-y-3 rounded-2xl border border-slate-800 bg-slate-950/50 p-4">
     <label for="conversion-mode" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider">Mode Konversi</label>
     <select id="conversion-mode" onchange="updateConversionModeHint()" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none">
-        <option value="preserve" selected>Pertahankan tampilan asli (Visual Layout)</option>
+        <option value="preserve" selected>Pertahankan layout asli (tabel & heading editable)</option>
         <option value="editable">Rekonstruksi konten (Editable)</option>
     </select>
     <p id="conversion-mode-hint" class="text-[11px] text-slate-400 leading-relaxed">PDF/gambar menjadi halaman utuh pada Word atau slide. Tampilan dipertahankan, tetapi teks di dalam halaman tidak bisa diedit per kata.</p>
@@ -700,9 +700,9 @@
             } else if (selectedFormat === 'xlsx') {
                 hint.textContent = 'Excel dibuat dari tabel dan dataset yang terdeteksi. Ini konversi data terstruktur, bukan salinan visual halaman.';
             } else if (mode === 'preserve' && visualSource) {
-                hint.textContent = 'PDF/gambar dirender sebagai halaman utuh di Word atau slide penuh di PowerPoint. Tampilan dijaga, tetapi teks di dalam halaman tidak dapat diedit per kata.';
+                hint.textContent = 'Layout PDF/gambar direkonstruksi menjadi dokumen yang dapat diedit: judul, paragraf, dan tabel nyata disusun ulang dari posisi teks sumber — bukan tempelan gambar halaman. Halaman hasil pindai otomatis di-OCR lebih dulu.';
             } else if (mode === 'preserve') {
-                hint.textContent = 'Preservasi visual lintas-format untuk sumber Office ini belum tersedia pada build lokal. Pilih Editable Content; bila hanya ingin mempertahankan sumber, pilih format yang sama.';
+                hint.textContent = 'Layout sumber ini direkonstruksi sebagai teks/tabel editable (DOCX/PPTX). Untuk format tujuan PDF, gunakan Editable Content atau pilih format yang sama untuk salinan persis.';
             } else {
                 hint.textContent = 'Teks dan tabel direkonstruksi agar dapat diedit. Posisi, font, gambar, header/footer, rumus dan layout kompleks dapat berubah.';
             }
@@ -790,7 +790,7 @@
                 if (fileReady) {
                     const sizeKb = (currentDownload.sizeBytes / 1024).toFixed(1);
                     const mode = (sourceInfo && sourceInfo.conversionMode) || '';
-                    const modeLabel = mode === 'preserve-layout' ? 'Tampilan visual dipertahankan (halaman berupa gambar)'
+                    const modeLabel = mode === 'preserve-layout' ? 'Layout dipertahankan sebagai dokumen editable (teks, heading & tabel nyata)'
                         : mode === 'copy-original' ? 'Berkas asli disalin tanpa perubahan'
                         : mode === 'document-workbook' ? 'Seluruh dokumen disusun dalam satu sheet Excel'
                         : 'Konten teks disusun ulang agar dapat diedit';
@@ -841,7 +841,7 @@
                 if (fileReady) {
                     meta.textContent = 'Berkas ' + currentDownload.filename + ' siap diunduh' + pages;
                 } else if (sourceInfo && sourceInfo.conversionMode === 'preserve-layout') {
-                    meta.textContent = 'Tampilan visual dipertahankan' + pages + ' · halaman berupa gambar, bukan teks editable';
+                    meta.textContent = 'Layout dipertahankan' + pages + ' · konten direkonstruksi sebagai teks & tabel yang dapat diedit, bukan gambar halaman';
                 } else if (sourceInfo && sourceInfo.conversionMode === 'copy-original') {
                     meta.textContent = 'Berkas asli disalin tanpa perubahan layout atau konten.';
                 } else if (sourceInfo && sourceInfo.conversionMode === 'structured-data') {

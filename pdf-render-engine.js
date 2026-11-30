@@ -165,4 +165,62 @@ async function renderPdfPages(input, options = {}) {
   };
 }
 
-module.exports = { renderPdfPages, textItemsToLines, getRenderScale };
+async function extractPdfTextGeometry(buffer) {
+  const data = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+  if (!data.length || data.subarray(0, 5).toString('ascii') !== '%PDF-') {
+    throw new Error('Data bukan PDF yang valid.');
+  }
+  const pdfjs = await getPdfJs();
+  const loadingTask = pdfjs.getDocument({
+    data: new Uint8Array(data),
+    useSystemFonts: true,
+    isEvalSupported: false,
+    verbosity: 0
+  });
+  const pdf = await loadingTask.promise;
+  const pages = [];
+  try {
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+      const page = await pdf.getPage(pageNumber);
+      try {
+        const [content, baseViewport] = await Promise.all([
+          page.getTextContent({ normalizeWhitespace: false, disableCombineTextItems: true }),
+          Promise.resolve(page.getViewport({ scale: 1 }))
+        ]);
+        const rows = [];
+        for (const item of content.items || []) {
+          if (!item.str || !item.str.trim()) continue;
+          const x = Number(item.transform && item.transform[4]) || 0;
+          const y = Number(item.transform && item.transform[5]) || 0;
+          const size = Number(item.transform && item.transform[3]) || Number(item.height) || 10;
+          let row = rows.find(candidate => Math.abs(candidate.y - y) <= 2);
+          if (!row) {
+            row = { y, items: [] };
+            rows.push(row);
+          }
+          row.items.push({ x, width: Number(item.width) || 0, size, text: item.str });
+        }
+        rows.sort((a, b) => b.y - a.y);
+        for (const row of rows) {
+          row.items.sort((a, b) => a.x - b.x);
+          row.size = row.items.length
+            ? Math.max(...row.items.map(cell => cell.size))
+            : 10;
+        }
+        pages.push({
+          pageNumber,
+          widthPoints: baseViewport.width,
+          heightPoints: baseViewport.height,
+          rows
+        });
+      } finally {
+        page.cleanup?.();
+      }
+    }
+  } finally {
+    await loadingTask.destroy?.();
+  }
+  return { pageCount: pages.length, pages };
+}
+
+module.exports = { renderPdfPages, textItemsToLines, getRenderScale, extractPdfTextGeometry };

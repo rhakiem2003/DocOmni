@@ -36,7 +36,7 @@ test('POST /api/convert returns a real DOCX file without an extracted-text previ
 });
 
 
-test('POST /api/convert in preserve mode creates a visual DOCX with one page image per PDF page', async t => {
+test('POST /api/convert in preserve mode creates an EDITABLE DOCX rebuilt from text positions', async t => {
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -57,14 +57,23 @@ test('POST /api/convert in preserve mode creates a visual DOCX with one page ima
   assert.equal(data.contentDisplay, 'none');
   assert.equal(data.sourceInfo.conversionMode, 'preserve-layout');
   assert.equal(data.sourceInfo.layoutPreserved, true);
-  assert.equal(data.sourceInfo.editableText, false);
+  assert.equal(data.sourceInfo.editableText, true);
   assert.equal(data.sourceInfo.pageCount, 2);
-  assert.equal(data.download.layoutMethod, 'full-page-image');
+  assert.equal(data.download.layoutMethod, 'editable-layout-rebuild');
   assert.equal(data.download.pageCount, 2);
   assert.equal(Buffer.from(data.download.dataBase64, 'base64').subarray(0, 2).toString(), 'PK');
   const AdmZip = require('adm-zip');
   const zip = new AdmZip(Buffer.from(data.download.dataBase64, 'base64'));
-  assert.equal(zip.getEntries().filter(entry => /^word\/media\/image.*\.png$/i.test(entry.entryName)).length, 2);
+  // No full-page images: the point of preserve now is an editable document.
+  assert.equal(zip.getEntries().filter(entry => /^word\/media\/image.*\.png$/i.test(entry.entryName)).length, 0);
+  const documentXml = zip.getEntry('word/document.xml').getData().toString('utf8');
+  assert.ok(documentXml.includes('<w:tbl>'), 'platform comparison table must be a real Word table');
+  assert.match(documentXml, /GAHub/);
+  const mammoth = require('mammoth');
+  const text = await mammoth.extractRawText({ buffer: Buffer.from(data.download.dataBase64, 'base64') });
+  assert.match(text.value, /Perbandingan Platform/, 'headings must be selectable text');
+  assert.match(text.value, /Keputusan/, 'table header cells must be readable text');
+  assert.match(text.value, /Alasan Singkat/, 'table header cells must be readable text');
 });
 
 test('POST /api/convert to Excel creates one worksheet for the whole document', async t => {
