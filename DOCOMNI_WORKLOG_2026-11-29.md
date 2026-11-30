@@ -100,3 +100,37 @@ UI smoke mengonfirmasi:
 - The Extract Data panel displays the suggested type and strength, plus a warning/evidence summary.
 - The rule-based classifier has dedicated tests for the listed document families and for unknown/ambiguous files. It is not a trained ML model and does not modify OCR text or table values.
 - Added test/document-classifier.test.js to the npm test script.
+
+## 30 November 2026 — Deep OCR worker diagnosis and tuning
+
+### Temuan dari kode dan environment aktual
+- Worker Python memang persisten; dugaan bahwa setiap permintaan selalu membuat model baru tidak sesuai kode saat ini.
+- Namun worker lama mengirim `ready` sebelum import PaddleOCR dan memuat model. Akibatnya cold-start tersamarkan sebagai waktu inferensi. Handshake sekarang baru menyatakan siap setelah pipeline benar-benar dibuat; kegagalan startup mengirim pesan error eksplisit.
+- Komputer pengujian menggunakan 4 logical CPU, CPU-only (CUDA tidak tersedia), PaddlePaddle 3.2.0 dan PaddleOCR 3.7.0. Paket lokal mengatur PP-OCRv6 sebagai default untuk kombinasi bahasa yang dipakai.
+- Default PaddleOCR CPU thread adalah 10. Worker DocOmni sekarang memilih maksimum 3 thread secara default pada mesin ini (menyisakan kapasitas untuk Node/Tesseract/OS); dapat diatur melalui `DOCOMNI_PADDLE_CPU_THREADS`.
+- Paddle menerima full-frame PNG dari kandidat OpenCV yang sudah menjalani koreksi perspektif/deskew, bukan gambar mentah yang kemudian di-unwarp ulang. Tiga modul geometri Paddle dinonaktifkan sebagai profil default yang lebih ringan; untuk benchmark dokumen yang diputar/terdistorsi, profil penuh dapat diaktifkan dengan `DOCOMNI_PADDLE_GEOMETRY_MODE=full`.
+- Batas startup dan inferensi sekarang terpisah dan dapat dikonfigurasi melalui `DOCOMNI_PADDLE_STARTUP_TIMEOUT_MS` dan `DOCOMNI_PADDLE_INFERENCE_TIMEOUT_MS` (default masing-masing 180.000 ms).
+- Diagnostik worker sekarang menyimpan durasi startup (termasuk import), thread CPU, status model geometri, durasi prediksi, dan durasi request. Timeout dibedakan dari kegagalan startup dan fallback umum. Tesseract tetap dipakai saat Paddle gagal/timeout.
+
+### Perubahan kode pada sesi ini
+- `paddle-ocr-worker.py`: lazy loader dibuat menjadi startup loader yang tervalidasi sebelum handshake; pengaturan thread/engine eksplisit; metrik startup dan predict; profil geometri OpenCV-first.
+- `paddle-ocr-engine.js`: startup watchdog kini mengukur sampai pipeline siap; inference watchdog terpisah; menyimpan dan membersihkan diagnosa worker dengan benar; menampilkan informasi startup/CPU.
+- `ocr-engine.js`: Paddle menerima seluruh frame hasil OpenCV; metadata mencakup initializationMs/cpuThreads/predictionMs/requestMs; timeout dan startup-error tidak lagi dilabeli sekadar engine unavailable.
+
+### Verifikasi sesi ini
+- `node --check paddle-ocr-engine.js`: lulus.
+- `node --check ocr-engine.js`: lulus.
+- `.venv-paddle\Scripts\python.exe -m py_compile paddle-ocr-worker.py`: lulus.
+- Unit tests gabungan `ocr-fast-path` + `document-classifier`: 16/16 lulus sebelum penyesuaian pesan diagnostik terakhir.
+- Unit test `ocr-fast-path` setelah penyesuaian diagnostik terakhir: 9/9 lulus.
+- Golden test foto asli Warung Pasta: 1/1 lulus (durasi test 143,7 detik; durasi suite 154,9 detik). Assertion asli tetap dipakai: empat item, nominal cocok, PB1 hasil inferensi aritmetika ditandai terpisah, bukti region refinement tersedia.
+- `npm audit --omit=dev` dari root proyek: 0 vulnerabilities.
+- `git diff --check`: lulus.
+- Backend dimuat ulang; `GET /api/health` menjawab HTTP 200 dengan status `ok`, Paddle terkonfigurasi.
+- Full backend suite: **102/102 lulus**, 0 gagal (484.007 ms). UI smoke Playwright: **PASS**; PDF GAHub menghasilkan 2.475 karakter teks nyata dengan bagian yang diharapkan, DOCX hasil unduhan berhasil dibuka ulang, OCR menghasilkan `INVOICE TOTAL 12345`, alur Deep OCR Warung Pasta lulus, navigasi mobile lulus, dan tidak ada pageerror.
+- Benchmark 143,7 detik tidak sepenuhnya terkontrol karena komputer juga menjalankan test suite lain pada waktu yang sama. Jangan menyimpulkan peningkatan latency final sebelum menjalankan benchmark berulang tanpa beban lain dan membandingkan startupMs vs predictionMs.
+
+### Langkah berikutnya
+1. Jalankan benchmark warm/cold terkontrol (tanpa test suite paralel) pada satu fixture teks umum, satu tabel umum dan Warung Pasta; simpan startupMs, predictionMs, total Deep, peak memory, serta jumlah thread.
+2. Uji dokumen yang diputar 90° dan foto melengkung dengan profil OpenCV-first. Bandingkan dengan `DOCOMNI_PADDLE_GEOMETRY_MODE=full`; jangan menganggap profil ringan cukup untuk semua geometri sebelum hasil ini ada.
+3. Setelah benchmark, putuskan apakah profil geometri perlu auto-escalation khusus untuk dokumen yang tidak terbaca; jangan menonaktifkan Paddle secara global.

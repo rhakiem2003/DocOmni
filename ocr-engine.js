@@ -443,7 +443,8 @@ async function recognizeImageInternal(buffer, options = {}) {
   const paddleStartedAt = Date.now();
   if (runPaddle) {
     try {
-      paddleResult = await recognizeWithPaddle(buffer, { suffix: '.jpg' });
+      // Paddle receives the complete OpenCV-corrected frame; do not repeat document unwarping.
+      paddleResult = await recognizeWithPaddle(fastCandidate.buffer, { suffix: '.png' });
       const paddleLines = Array.isArray(paddleResult.lines) ? paddleResult.lines : [];
       const scores = paddleLines.map(line => Number(line.confidence)).filter(Number.isFinite);
       const paddleConfidence = scores.length ? scores.reduce((sum, value) => sum + value, 0) / scores.length * 100 : 0;
@@ -474,6 +475,10 @@ async function recognizeImageInternal(buffer, options = {}) {
         available: true, used: paddleWins, status: 'completed',
         confidence: Number(paddleConfidence.toFixed(2)),
         score: Number(paddleScore.toFixed(2)), tesseractScore: Number(tesseractScore.toFixed(2)),
+        initializationMs: paddleStatus().startup?.startupMs ?? null,
+        cpuThreads: paddleStatus().startup?.cpuThreads ?? null,
+        predictionMs: paddleResult.timings?.predictionMs ?? null,
+        requestMs: paddleResult.timings?.requestMs ?? null,
         lineCount: paddleLines.length, receiptStructure: paddleReceiptScore, arithmeticCheck: paddleArithmeticCheck, arithmeticAdjustment: paddleArithmeticAdjustment,
         selectionReason: paddleWins ? 'PaddleOCR scored higher using text coverage and receipt structure.' : 'Tesseract retained; PaddleOCR is kept as independent evidence.'
       };
@@ -491,11 +496,16 @@ async function recognizeImageInternal(buffer, options = {}) {
         };
       }
     } catch (error) {
+      const errorMessage = String(error.message || error).slice(0, 500);
+      const status = /batas waktu|timeout/i.test(errorMessage) ? 'timeout'
+        : (/gagal memuat model|tidak selesai memuat model/i.test(errorMessage) ? 'startup-error' : 'fallback');
       paddleDiagnostics = {
-        available: paddleStatus().configured, used: false, status: 'fallback',
-        error: String(error.message || error).slice(0, 500)
+        available: paddleStatus().configured, used: false, status,
+        error: errorMessage
       };
-      warnings.push('PaddleOCR tidak tersedia pada sesi ini; hasil Tesseract tetap digunakan. ' + paddleDiagnostics.error);
+      const reason = status === 'timeout' ? 'melewati batas waktu'
+        : (status === 'startup-error' ? 'gagal memuat model' : 'tidak tersedia');
+      warnings.push('PaddleOCR ' + reason + '; hasil Tesseract tetap digunakan. ' + errorMessage);
     }
   } else {
     paddleDiagnostics.status = process.env.DOCOMNI_PADDLE_ENABLED === '0'

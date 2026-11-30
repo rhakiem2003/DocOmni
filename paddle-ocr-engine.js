@@ -26,12 +26,14 @@ function scheduleIdleShutdown() {
     readyPromise = null;
     workerReady = false;
     initError = null;
+    workerStartupDiagnostics = null;
     try { idleChild.kill(); } catch {}
   }, idleMs);
   idleTimer.unref?.();
 }
 let initError = null;
 let workerReady = false;
+let workerStartupDiagnostics = null;
 
 function pythonExecutable() {
   const configured = process.env.DOCOMNI_PADDLE_PYTHON;
@@ -54,6 +56,7 @@ function failWorker(error) {
   clearIdleTimer();
   initError = error;
   workerReady = false;
+  workerStartupDiagnostics = null;
   if (child) {
     try { child.kill(); } catch {}
   }
@@ -70,13 +73,16 @@ function startWorker() {
   stdoutBuffer = '';
   readyPromise = new Promise((resolve, reject) => {
     workerReady = false;
+    workerStartupDiagnostics = null;
     child = spawn(python.command, [...python.args, script], {
       cwd: __dirname, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe']
     });
+    const startupTimeoutMs = Math.max(30000, Math.min(300000,
+      Number(process.env.DOCOMNI_PADDLE_STARTUP_TIMEOUT_MS) || 180000));
     let startupTimer = setTimeout(() => {
-      const error = new Error('PaddleOCR worker tidak mengirim status siap dalam 180 detik.');
+      const error = new Error('PaddleOCR tidak selesai memuat model dalam ' + startupTimeoutMs + ' ms.');
       failWorker(error); reject(error);
-    }, 180000);
+    }, startupTimeoutMs);
     child.stdout.on('data', chunk => {
       stdoutBuffer += chunk.toString('utf8');
       let newline;
@@ -94,7 +100,18 @@ function startWorker() {
           clearTimeout(startupTimer);
           initError = null;
           workerReady = true;
+          workerStartupDiagnostics = {
+            startupMs: Number(message.startupMs) || null,
+            cpuThreads: Number(message.cpuThreads) || null,
+            geometryModels: Boolean(message.geometryModels),
+            engine: message.engine || null
+          };
           resolve(true);
+        } else if (message.startupError) {
+          clearTimeout(startupTimer);
+          const error = new Error('PaddleOCR gagal memuat model: ' + String(message.startupError).slice(0, 700));
+          failWorker(error);
+          reject(error);
         } else if (pending.length) {
           settleNext(message.success ? null : new Error(message.error || 'PaddleOCR gagal memproses gambar.'), message);
         }
@@ -122,7 +139,8 @@ async function recognizeWithPaddle(buffer, options = {}) {
   if (!child || !child.stdin.writable) throw initError || new Error('PaddleOCR worker tidak tersedia.');
   const id = ++requestId;
   return new Promise((resolve, reject) => {
-    const timeoutMs = Math.max(30000, Math.min(240000, Number(options.timeoutMs) || 180000));
+    const timeoutMs = Math.max(30000, Math.min(240000,
+      Number(options.timeoutMs || process.env.DOCOMNI_PADDLE_INFERENCE_TIMEOUT_MS) || 180000));
     const timer = setTimeout(() => {
       const error = new Error('PaddleOCR melewati batas waktu pemrosesan.');
       failWorker(error);
@@ -148,6 +166,7 @@ function paddleStatus() {
     configured: Boolean(process.env.DOCOMNI_PADDLE_PYTHON || fs.existsSync(path.join(__dirname, '.venv-paddle', 'Scripts', 'python.exe'))),
     running: Boolean(child && !child.killed),
     ready: workerReady,
+    startup: workerStartupDiagnostics,
     lastError: initError ? String(initError.message || initError) : null
   };
 }

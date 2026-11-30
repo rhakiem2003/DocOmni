@@ -4,9 +4,10 @@ import json
 import os
 import sys
 import tempfile
+import time
 import traceback
 
-# JSON OCR output can contain non-ASCII merchant/product names; force UTF-8 on Windows.
+# JSON OCR output can contain non-ASCII Indonesian names; force UTF-8 on Windows.
 for stream in (sys.stdin, sys.stdout, sys.stderr):
     try:
         stream.reconfigure(encoding='utf-8', errors='replace')
@@ -14,20 +15,46 @@ for stream in (sys.stdin, sys.stdout, sys.stderr):
         pass
 
 ocr = None
+startup_ms = 0
+cpu_threads = 1
+geometry_models_enabled = os.environ.get('DOCOMNI_PADDLE_GEOMETRY_MODE', 'opencv').lower() == 'full'
 
 def emit(payload):
     sys.stdout.write(json.dumps(payload, ensure_ascii=False) + chr(10))
     sys.stdout.flush()
 
+def resolve_cpu_threads():
+    cpu_count = max(1, int(os.cpu_count() or 4))
+    try:
+        requested = int(os.environ.get('DOCOMNI_PADDLE_CPU_THREADS', '0'))
+    except (TypeError, ValueError):
+        requested = 0
+    # Leave at least one logical CPU for Node/Tesseract and the operating system.
+    selected = requested if requested > 0 else max(1, min(3, cpu_count - 1))
+    return max(1, min(cpu_count, selected))
+
 def get_engine():
-    global ocr
+    global ocr, cpu_threads, startup_ms
     if ocr is None:
+        cpu_threads = resolve_cpu_threads()
+        os.environ.setdefault('OMP_NUM_THREADS', str(cpu_threads))
+        os.environ.setdefault('MKL_NUM_THREADS', str(cpu_threads))
+        started = time.perf_counter()
         from paddleocr import PaddleOCR
         with contextlib.redirect_stdout(sys.stderr):
-            ocr = PaddleOCR(lang="id", device="cpu",
-                use_doc_orientation_classify=True,
-                use_doc_unwarping=True,
-                use_textline_orientation=True)
+            ocr = PaddleOCR(
+                lang="id",
+                device="cpu",
+                cpu_threads=cpu_threads,
+                enable_mkldnn=True,
+                # OpenCV already performs perspective correction and deskewing.
+                # Enable the additional Paddle geometry models only for diagnostics
+                # or when a document is known to be rotated/strongly warped.
+                use_doc_orientation_classify=geometry_models_enabled,
+                use_doc_unwarping=geometry_models_enabled,
+                use_textline_orientation=geometry_models_enabled
+            )
+        startup_ms = round((time.perf_counter() - started) * 1000, 1)
     return ocr
 
 def normalize_result(result):
@@ -61,8 +88,7 @@ def normalize_result(result):
         except Exception:
             rect = None
         lines.append({"text": text, "confidence": score, "box": rect})
-    # Preserve individual detections for audit, but build reading text by spatial rows.
-    # Sorting only by top coordinate splits table/receipt columns into separate lines.
+    # Preserve individual detections for audit, but group detections into spatial rows.
     lines.sort(key=lambda x: (((x["box"] or {}).get("top", 0) + (x["box"] or {}).get("height", 0) / 2), (x["box"] or {}).get("left", 0)))
     rows = []
     for item in lines:
@@ -83,11 +109,29 @@ def normalize_result(result):
         grouped.append(" ".join(item["text"] for item in ordered))
     return {"lines": lines, "text": chr(10).join(grouped)}
 
-emit({"ready": True, "engine": "PaddleOCR PP-OCRv6"})
+# Do not announce readiness until PaddleOCR and all configured models are initialized.
+try:
+    get_engine()
+    emit({
+        "ready": True,
+        "engine": "PaddleOCR",
+        "startupMs": startup_ms,
+        "cpuThreads": cpu_threads,
+        "geometryModels": geometry_models_enabled
+    })
+except Exception as exc:
+    emit({
+        "ready": False,
+        "startupError": str(exc),
+        "trace": traceback.format_exc(limit=6)
+    })
+    sys.exit(1)
+
 for raw in sys.stdin:
     raw = raw.strip()
     if not raw:
         continue
+    request_started = time.perf_counter()
     temp_path = None
     try:
         request = json.loads(raw)
@@ -96,10 +140,19 @@ for raw in sys.stdin:
             handle.write(image_bytes)
             temp_path = handle.name
         engine = get_engine()
+        prediction_started = time.perf_counter()
         with contextlib.redirect_stdout(sys.stderr):
             results = engine.predict(temp_path)
+        prediction_ms = round((time.perf_counter() - prediction_started) * 1000, 1)
         normalized = normalize_result(results[0]) if results else {"lines": [], "text": ""}
-        emit({"success": True, **normalized})
+        emit({
+            "success": True,
+            **normalized,
+            "timings": {
+                "predictionMs": prediction_ms,
+                "requestMs": round((time.perf_counter() - request_started) * 1000, 1)
+            }
+        })
     except Exception as exc:
         emit({"success": False, "error": str(exc), "trace": traceback.format_exc(limit=4)})
     finally:
