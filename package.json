@@ -8,7 +8,8 @@
     "start": "node server.js",
     "test": "node --test --test-concurrency=1 test/api.integration.test.js test/conversion-output.contract.test.js test/document-engine.test.js test/structured-data.test.js test/image-preprocessing.test.js test/crop-batch.test.js test/receipt-golden.test.js test/ocr-language-audit.test.js test/retail-receipt-parser.test.js test/ocr-fast-path.test.js test/pdf-scan.test.js test/raster-grid-engine.test.js test/ocr-table-engine.integration.test.js test/ocr-table-engine.test.js test/unruled-list-table.integration.test.js test/unruled-list-table-engine.test.js test/layout-converter.test.js test/pdf-eval-harness.test.js test/document-classifier.test.js test/indonesian-document-benchmark.test.js",
     "test:ui": "node test/ui-smoke.js",
-    "benchmark:indonesia": "node scripts/benchmark-indonesian-documents.js"
+    "benchmark:indonesia": "node scripts/benchmark-indonesian-documents.js",
+    "test:lan": "node --test test/lan-security.test.js"
   },
   "overrides": {
     "uuid": "^11.1.1",

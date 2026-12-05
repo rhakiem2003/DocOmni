@@ -197,3 +197,8 @@ Extract Data attaches sourceInfo.documentClassification with:
 - reviewRequired when the evidence is weak or competing document types are close.
 
 The rule-based first version covers bank statements/rekening koran, invoices/faktur, purchase orders, delivery notes/surat jalan, receipts, contracts/perjanjian, academic papers, forms, letters, reports, presentations, spreadsheets, generic tables and general documents. It is advisory only: it never edits OCR text, fabricates data, or treats the filename extension as definitive evidence.
+
+
+## LAN processing node
+
+DocOmni can run as a Windows LAN processing node so browser clients on a trusted local network use one selected computer for OCR and conversion. AA is currently configured as the initial low-resource node; run one heavy OCR/conversion job at a time. Setup, access-key, firewall, and autostart instructions are in [DOCOMNI_LAN_SETUP.md](DOCOMNI_LAN_SETUP.md). The node binds to all interfaces only when a strong local access token is configured; remote API calls require that token. Keep the Windows network profile Private only on trusted networks and never expose port 3000 to the public internet.

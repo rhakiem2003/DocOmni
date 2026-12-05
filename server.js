@@ -1,6 +1,7 @@
 const express = require('express');
 const multer = require('multer');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const AdmZip = require('adm-zip');
 const { extractDocumentText, createOutputFile, createConversionWorkbook, SUPPORTED_INPUTS } = require('./document-engine');
 const { createLayoutPreservingFile } = require('./layout-converter');
@@ -45,11 +46,53 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-DocOmni-Access-Key');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   return next();
 });
+const LAN_ACCESS_TOKEN = String(process.env.DOCOMNI_LAN_TOKEN || '').trim();
+function isLoopbackAddress(address) {
+  return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
+}
+function hasValidLanToken(candidate) {
+  if (!LAN_ACCESS_TOKEN || typeof candidate !== 'string') return false;
+  const expected = Buffer.from(LAN_ACCESS_TOKEN);
+  const supplied = Buffer.from(candidate);
+  return expected.length === supplied.length && crypto.timingSafeEqual(expected, supplied);
+}
+app.use((req, res, next) => {
+  if (!req.path.startsWith('/api/') || req.path === '/api/health') return next();
+  if (isLoopbackAddress(req.socket.remoteAddress)) return next();
+  if (!LAN_ACCESS_TOKEN) {
+    return res.status(503).json({ success: false, error: 'Akses LAN belum dikonfigurasi dengan aman pada komputer pemroses.' });
+  }
+  if (!hasValidLanToken(req.get('X-DocOmni-Access-Key'))) {
+    return res.status(401).json({ success: false, error: 'Kunci akses LAN diperlukan atau tidak valid.' });
+  }
+  return next();
+});
+
+let heavyJobActive = false;
+function limitHeavyJobs(req, res, next) {
+  if (heavyJobActive) {
+    return res.status(429).json({
+      success: false,
+      error: 'Komputer pemroses sedang mengerjakan dokumen lain. Tunggu hingga selesai, lalu coba kembali.'
+    });
+  }
+  heavyJobActive = true;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    heavyJobActive = false;
+  };
+  res.once('finish', release);
+  res.once('close', () => { if (!res.writableFinished) release(); });
+  next();
+}
+
 app.use(express.json({ limit: '25mb' }));
 
 const upload = multer({
@@ -406,17 +449,17 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-app.post('/api/convert', upload.single('file'), async (req, res, next) => {
+app.post('/api/convert', limitHeavyJobs, upload.single('file'), async (req, res, next) => {
   try { await processDocument(req, res, 'pdf', 'convert'); }
   catch (error) { next(error); }
 });
 
-app.post('/api/extract', upload.single('file'), async (req, res, next) => {
+app.post('/api/extract', limitHeavyJobs, upload.single('file'), async (req, res, next) => {
   try { await processDocument(req, res, 'txt', 'extract'); }
   catch (error) { next(error); }
 });
 
-app.post('/api/extract-data', upload.single('file'), async (req, res, next) => {
+app.post('/api/extract-data', limitHeavyJobs, upload.single('file'), async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ success: false, error: 'Pilih satu dokumen atau spreadsheet terlebih dahulu.' });
     if (!validateFileSignature(req.file)) {
@@ -432,7 +475,7 @@ app.post('/api/extract-data', upload.single('file'), async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-app.post('/api/extract-data/batch', upload.array('files', 10), async (req, res, next) => {
+app.post('/api/extract-data/batch', limitHeavyJobs, upload.array('files', 10), async (req, res, next) => {
   try {
     const files = Array.isArray(req.files) ? req.files : [];
     if (!files.length) return res.status(400).json({ success: false, error: 'Pilih minimal satu dokumen.' });
@@ -616,6 +659,11 @@ app.use((error, req, res, next) => {
 });
 
 if (require.main === module) {
+  const isLanBind = HOST === '0.0.0.0' || HOST === '::';
+  if (isLanBind && LAN_ACCESS_TOKEN.length < 40) {
+    console.error('[DocOmni] Refusing LAN bind: DOCOMNI_LAN_TOKEN must contain at least 40 characters.');
+    process.exit(1);
+  }
   app.listen(PORT, HOST, () => console.log('[DocOmni] listening on http://' + HOST + ':' + PORT));
 }
 

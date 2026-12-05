@@ -37,3 +37,6 @@ CLAUDE.md
 # OS / editor noise
 .DS_Store
 Thumbs.db
+
+# Local DocOmni LAN access key
+.docomni-lan-token

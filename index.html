@@ -504,6 +504,23 @@
 
     <!-- Script JavaScript -->
     <script>
+        async function docomniFetch(url, options = {}) {
+            const headers = new Headers(options.headers || {});
+            let key = sessionStorage.getItem('docomniLanAccessKey');
+            if (key) headers.set('X-DocOmni-Access-Key', key);
+            let response = await fetch(url, { ...options, headers });
+            if (response.status === 401 && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+                key = window.prompt('Masukkan kunci akses LAN DocOmni dari komputer pemroses:');
+                if (key) {
+                    sessionStorage.setItem('docomniLanAccessKey', key.trim());
+                    headers.set('X-DocOmni-Access-Key', key.trim());
+                    response = await fetch(url, { ...options, headers });
+                    if (response.status === 401) sessionStorage.removeItem('docomniLanAccessKey');
+                }
+            }
+            return response;
+        }
+
         lucide.createIcons();
 
         let activeTab = 'convert';
@@ -732,7 +749,7 @@
             formData.append('conversionMode', conversionMode);
 
             try {
-                const response = await fetch('/api/convert', { method: 'POST', body: formData });
+                const response = await docomniFetch('/api/convert', { method: 'POST', body: formData });
                 const data = await response.json();
                 document.getElementById('progress-convert').classList.add('hidden');
                 if (!response.ok || !data.success) {
@@ -760,7 +777,7 @@
             formData.append('targetFormat', 'txt');
 
             try {
-                const response = await fetch('/api/extract', { method: 'POST', body: formData });
+                const response = await docomniFetch('/api/extract', { method: 'POST', body: formData });
                 const data = await response.json();
                 document.getElementById('progress-extract').classList.add('hidden');
                 if (!response.ok || !data.success) {
@@ -957,7 +974,7 @@
                     : 'Screenshot yang terdeteksi akan memakai Tesseract Fast. Foto, scan, dan sumber yang tidak pasti memakai Deep OCR.';
 
             try {
-                const response = await fetch('/api/extract-data/batch', { method: 'POST', body: formData });
+                const response = await docomniFetch('/api/extract-data/batch', { method: 'POST', body: formData });
                 const data = await response.json();
                 document.getElementById('progress-data').classList.add('hidden');
                 if (!response.ok || !data.success) {
@@ -1262,7 +1279,7 @@
         async function exportStructuredData(format) {
             if (!currentDataExtraction) return;
             try {
-                const response = await fetch('/api/extract-data/export', {
+                const response = await docomniFetch('/api/extract-data/export', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
