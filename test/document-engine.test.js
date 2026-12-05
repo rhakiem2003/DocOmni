@@ -26,6 +26,29 @@ test('PDF scan detection distinguishes page-sized raster content from small logo
   assert.ok(logo.largestCoverageRatio < 0.05);
 });
 
+test('PDF/OCR line matching preserves extra OCR words instead of dropping the whole line', () => {
+  const newline = String.fromCharCode(10);
+  const native = ['INVOICE NUMBER INV-001 TOTAL 5000', 'GRAND TOTAL 5000'].join(newline);
+  const ocr = ['INVOICE NUMBER INV-001 PAID TOTAL 5000', 'GRAND TOTAL 5000'].join(newline);
+  const result = mergeNativeTextWithOcr(native, ocr);
+  assert.equal(result.text.split(newline)[0], 'INVOICE NUMBER INV-001 PAID TOTAL 5000');
+  assert.equal(result.text.split(newline).filter(line => line.includes('GRAND TOTAL')).length, 1);
+  assert.ok(result.text.includes('PAID'));
+  assert.equal(result.addedWords, 1);
+  assert.equal(result.addedLines, 0);
+  const unicode = mergeNativeTextWithOcr('RÉSUMÉ DU CLIENT 123', 'RÉSUMÉ DU CLIENT ACTIF 123');
+  assert.equal(unicode.text, 'RÉSUMÉ DU CLIENT ACTIF 123');
+});
+
+test('PDF/OCR merge keeps every native line when OCR misses it and adds new OCR lines', () => {
+  const newline = String.fromCharCode(10);
+  const native = ['Header A', 'Native-only phrase 483920', 'Total 5000'].join(newline);
+  const ocr = ['Header A', 'Total 5000', 'OCR-only phrase 991827'].join(newline);
+  const result = mergeNativeTextWithOcr(native, ocr);
+  assert.ok(result.text.includes('Native-only phrase 483920'));
+  assert.ok(result.text.includes('OCR-only phrase 991827'));
+  assert.equal(result.addedLines, 1);
+});
 test('PDF native text remains primary and OCR contributes only missing lines', () => {
   const native = ['INVOICE', 'Customer PT Maju Bersama', 'Total 245000'].join('\n');
   const ocr = ['INVOICE', 'Customer PT Maju Bersama', 'Address Jalan Melati 18', 'Total 245000', 'Terms NET 7'].join('\n');

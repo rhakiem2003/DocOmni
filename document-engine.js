@@ -34,7 +34,43 @@ function pdfTextLinesMatch(left, right) {
   const bTokens = new Set(b.split(' '));
   let overlap = 0;
   for (const token of aTokens) if (bTokens.has(token)) overlap += 1;
-  return overlap >= 2 && overlap / Math.max(1, new Set([...aTokens, ...bTokens]).size) >= 0.8;
+  return overlap >= 2 && overlap / Math.max(1, Math.min(aTokens.size, bTokens.size)) >= 0.8;
+}
+function normalizePdfTextToken(token) {
+  return normalizePdfTextLine(token).replace(/ /g, '');
+}
+function mergePdfLineTokens(nativeLine, ocrLine) {
+  const nativeTokens = String(nativeLine || '').trim().split(' ').filter(Boolean);
+  const ocrTokens = String(ocrLine || '').trim().split(' ').filter(Boolean);
+  if (!nativeTokens.length || !ocrTokens.length) return String(nativeLine || '');
+  const lcs = Array.from({ length: nativeTokens.length + 1 }, () => new Uint16Array(ocrTokens.length + 1));
+  for (let i = nativeTokens.length - 1; i >= 0; i -= 1) {
+    for (let j = ocrTokens.length - 1; j >= 0; j -= 1) {
+      const left = normalizePdfTextToken(nativeTokens[i]);
+      const right = normalizePdfTextToken(ocrTokens[j]);
+      lcs[i][j] = left && left === right ? 1 + lcs[i + 1][j + 1] : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+    }
+  }
+  const anchors = []; let i = 0; let j = 0;
+  while (i < nativeTokens.length && j < ocrTokens.length) {
+    const left = normalizePdfTextToken(nativeTokens[i]);
+    const right = normalizePdfTextToken(ocrTokens[j]);
+    if (left && left === right) { anchors.push([i, j]); i += 1; j += 1; }
+    else if (lcs[i + 1][j] >= lcs[i][j + 1]) i += 1; else j += 1;
+  }
+  if (!anchors.length) return String(nativeLine || '');
+  const insertions = new Map(); let cursor = 0;
+  for (const [nativeIndex, ocrIndex] of anchors) {
+    if (ocrIndex > cursor) insertions.set(nativeIndex, ocrTokens.slice(cursor, ocrIndex));
+    cursor = ocrIndex + 1;
+  }
+  if (cursor < ocrTokens.length) insertions.set(nativeTokens.length, ocrTokens.slice(cursor));
+  const merged = [];
+  for (let index = 0; index <= nativeTokens.length; index += 1) {
+    if (insertions.has(index)) merged.push(...insertions.get(index));
+    if (index < nativeTokens.length) merged.push(nativeTokens[index]);
+  }
+  return merged.join(' ');
 }
 function mergeNativeTextWithOcr(nativeText, ocrText) {
   const nativeLines = normalizeText(nativeText).split('\n').map(line => line.trim()).filter(Boolean);
@@ -66,13 +102,21 @@ function mergeNativeTextWithOcr(nativeText, ocrText) {
     }
   }
 
+  const mergedNativeLines = [...nativeLines];
+  for (const [nativeIndex, ocrIndex] of anchors) {
+    mergedNativeLines[nativeIndex] = mergePdfLineTokens(nativeLines[nativeIndex], ocrLines[ocrIndex]);
+  }
   const insertions = new Map();
-  const included = [...nativeLines];
+  const included = [...mergedNativeLines];
+  const countTokens = value => String(value || '').trim().split(' ').filter(Boolean).length;
+  const addedWords = anchors.reduce((count, [nativeIndex]) => count + Math.max(0,
+    countTokens(mergedNativeLines[nativeIndex]) - countTokens(nativeLines[nativeIndex])), 0);
   let addedLines = 0;
   const addBefore = (index, line) => {
-    if (included.some(existing => pdfTextLinesMatch(existing, line))) return;
+    const normalizedLine = normalizePdfTextLine(line);
+    if (included.some(existing => normalizePdfTextLine(existing) === normalizedLine)) return;
     const group = insertions.get(index) || [];
-    if (group.some(existing => pdfTextLinesMatch(existing, line))) return;
+    if (group.some(existing => normalizePdfTextLine(existing) === normalizedLine)) return;
     group.push(line);
     insertions.set(index, group);
     included.push(line);
@@ -89,9 +133,9 @@ function mergeNativeTextWithOcr(nativeText, ocrText) {
   const merged = [];
   for (let index = 0; index <= nativeLines.length; index += 1) {
     if (insertions.has(index)) merged.push(...insertions.get(index));
-    if (index < nativeLines.length) merged.push(nativeLines[index]);
+    if (index < nativeLines.length) merged.push(mergedNativeLines[index]);
   }
-  return { text: merged.join('\n'), addedLines };
+  return { text: merged.join('\n'), addedLines, addedWords };
 }
 
 function normalizeText(value) {
