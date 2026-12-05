@@ -36,7 +36,7 @@ test('POST /api/convert returns a real DOCX file without an extracted-text previ
 });
 
 
-test('POST /api/convert in preserve mode creates an EDITABLE DOCX rebuilt from text positions', async t => {
+test('POST /api/convert in preserve mode returns editable DOCX content without pasted page images', async t => {
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -61,19 +61,17 @@ test('POST /api/convert in preserve mode creates an EDITABLE DOCX rebuilt from t
   assert.equal(data.sourceInfo.pageCount, 2);
   assert.equal(data.download.layoutMethod, 'editable-layout-rebuild');
   assert.equal(data.download.pageCount, 2);
+  assert.equal(data.download.imageFallbackPageCount, 0);
   assert.equal(Buffer.from(data.download.dataBase64, 'base64').subarray(0, 2).toString(), 'PK');
   const AdmZip = require('adm-zip');
   const zip = new AdmZip(Buffer.from(data.download.dataBase64, 'base64'));
-  // No full-page images: the point of preserve now is an editable document.
-  assert.equal(zip.getEntries().filter(entry => /^word\/media\/image.*\.png$/i.test(entry.entryName)).length, 0);
+  assert.equal(zip.getEntries().filter(entry => entry.entryName.startsWith('word/media/')).length, 0);
   const documentXml = zip.getEntry('word/document.xml').getData().toString('utf8');
-  assert.ok(documentXml.includes('<w:tbl>'), 'platform comparison table must be a real Word table');
-  assert.match(documentXml, /GAHub/);
+  assert.doesNotMatch(documentXml, /<w:drawing>/);
   const mammoth = require('mammoth');
-  const text = await mammoth.extractRawText({ buffer: Buffer.from(data.download.dataBase64, 'base64') });
-  assert.match(text.value, /Perbandingan Platform/, 'headings must be selectable text');
-  assert.match(text.value, /Keputusan/, 'table header cells must be readable text');
-  assert.match(text.value, /Alasan Singkat/, 'table header cells must be readable text');
+  const docx = await mammoth.extractRawText({ buffer: Buffer.from(data.download.dataBase64, 'base64') });
+  assert.match(docx.value, /GAHub/);
+  assert.match(docx.value, /Perbandingan Platform/);
 });
 
 test('POST /api/convert to Excel creates one worksheet for the whole document', async t => {

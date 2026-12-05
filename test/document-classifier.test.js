@@ -38,6 +38,7 @@ test('distinguishes invoice, academic paper, contract, letter, form and report',
     ['contract', 'PERJANJIAN KERJA SAMA\nPasal 1\nPihak Pertama dan Pihak Kedua\nHak dan Kewajiban\nBerlaku sejak tanggal'],
     ['letter', 'Nomor Surat 001\nTanggal Surat 29 November\nKepada Yth\nPerihal\nDengan Hormat\nHormat Kami'],
     ['form', 'APPLICATION FORM\nFull Name\nDate of Birth\nNationality\nPlease Complete\nTick One'],
+    ['financial_statement', 'LAPORAN KEUANGAN INTERNAL\nNERACA\nTOTAL ASET\nTOTAL LIABILITAS DAN EKUITAS\nLAPORAN OPERASIONAL\nLAPORAN ARUS KAS'],
     ['report', 'LAPORAN MANAJEMEN\nExecutive Summary\nTemuan dan Rekomendasi\nPeriode Laporan\nKesimpulan']
   ];
   for (const [expected, text] of cases) {

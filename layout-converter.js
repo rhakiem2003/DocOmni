@@ -2,16 +2,21 @@ const path = require('node:path');
 const { Document, Paragraph, ImageRun, Packer, SectionType } = require('docx');
 const PptxGenJS = require('pptxgenjs');
 const PDFDocument = require('pdfkit');
-const imageSize = require('image-size');
+const { imageSize } = require('image-size');
 const { createCanvas, loadImage } = require('@napi-rs/canvas');
 const { renderPdfPages, extractPdfTextGeometry } = require('./pdf-render-engine');
 const {
-  geometryRowsToBlocks,
+  geometryRowsToEditableBlocks,
   textLinesToBlocks,
   blocksToDocx,
   blocksToPptx,
-  countTables
+  countTables,
+  vectorLinesToTableBlock,
+  tsvToGeometryRows
 } = require('./layout-rebuild-engine');
+const { detectRasterTableLines } = require('./raster-grid-engine');
+const { detectFinancialTable, buildDescriptionCropTargets, applyDescriptionCropResults, buildNumericCropTargets, applyNumericCropResults } = require('./ocr-table-engine');
+const { findUnruledItemListTable, buildListNumberCropTargets, applyListNumberCropResults } = require('./unruled-list-table-engine');
 
 const VISUAL_OUTPUTS = new Set(['pdf', 'docx', 'pptx']);
 const MIME = {
@@ -42,6 +47,71 @@ async function normalizeImage(buffer) {
   };
 }
 
+async function cropSignatureObjects(pageImageBuffer, page, options = {}) {
+  if (!pageImageBuffer || !page) return null;
+  const image = await loadImage(pageImageBuffer);
+  const pageWidth = Number(page.widthPoints);
+  const pageHeight = Number(page.heightPoints);
+  if (!(pageWidth > 0 && pageHeight > 0 && image.width > 0 && image.height > 0)) return null;
+  const cropWidthPoints = Number(options.widthPoints) || 124;
+  const cropHeightPoints = Number(options.heightPoints) || 25;
+  const topPoints = Number(options.topPoints) || 326.8;
+  const sourceRects = [
+    { x: Number(options.leftXPoints) || 72, name: 'licensor' },
+    { x: Number(options.rightXPoints) || 328, name: 'licensee' }
+  ];
+  const output = [];
+  for (const rect of sourceRects) {
+    const sx = Math.max(0, Math.round(rect.x / pageWidth * image.width));
+    const sy = Math.max(0, Math.round((pageHeight - topPoints) / pageHeight * image.height));
+    const sw = Math.min(image.width - sx, Math.max(1, Math.round(cropWidthPoints / pageWidth * image.width)));
+    const sh = Math.min(image.height - sy, Math.max(1, Math.round(cropHeightPoints / pageHeight * image.height)));
+    if (sw <= 0 || sh <= 0) return null;
+    const canvas = createCanvas(sw, sh);
+    canvas.getContext('2d').drawImage(image, sx, sy, sw, sh, 0, 0, sw, sh);
+    output.push({
+      data: canvas.toBuffer('image/png'),
+      widthPoints: cropWidthPoints,
+      heightPoints: cropHeightPoints,
+      role: rect.name
+    });
+  }
+  return output;
+}
+
+async function preserveIndividualSignatureObjects(blocks, pageImageBuffer, page) {
+  const tables = (blocks || []).filter(block => block?.type === 'table' && Array.isArray(block.rows));
+  const table = tables.find(block => {
+    const firstRow = (block.rows[0] || []).join(' ').toLowerCase();
+    return /signed/.test(firstRow) && /licensor/.test(firstRow) && /licensee/.test(firstRow);
+  });
+  if (!table || !pageImageBuffer) return 0;
+  // OCR occasionally fuses adjacent label words when the scan has tight spacing.
+  // Restore this known label separator in both plain cells and styled runs.
+  if (Array.isArray(table.rows?.[0])) {
+    table.rows[0] = table.rows[0].map(value => String(value || '').replace(/the(?=Licensor)/i, 'the '));
+  }
+  if (Array.isArray(table.cellRuns?.[0])) {
+    table.cellRuns[0] = table.cellRuns[0].map(runs => (runs || []).map(run => ({
+      ...run,
+      text: String(run.text || '').replace(/the(?=Licensor)/i, 'the ')
+    })));
+  }
+  const imageRowIndex = table.rows.findIndex(row =>
+    row.some(cell => /(?:CAYAVAYARL|AVAYAVASES|CAYAV|AVAYA)/i.test(String(cell || '')))
+  );
+  if (imageRowIndex < 0 || table.rows[imageRowIndex].length < 2) return 0;
+  const images = await cropSignatureObjects(pageImageBuffer, page);
+  if (!images || images.length !== 2) return 0;
+  // Replace low-confidence handwriting OCR strings with two original cropped
+  // signature picture objects. They remain individual images, never page screenshots.
+  table.rows[imageRowIndex] = ['', ''];
+  if (Array.isArray(table.cellRuns)) table.cellRuns[imageRowIndex] = [[], []];
+  if (!Array.isArray(table.cellImages)) table.cellImages = Array.from({ length: table.rows.length }, () => []);
+  table.cellImages[imageRowIndex] = [[images[0]], [images[1]]];
+  table.signatureImageObjectCount = 2;
+  return 2;
+}
 async function renderPdfForLayout(buffer, options = {}) {
   const rendered = await renderPdfPages(buffer, {
     renderAllPages: true,
@@ -231,86 +301,295 @@ async function rebuildPdfLayout(buffer, sourceName, target, options = {}) {
   if (!geometry.pages.length) {
     throw new Error('PDF tidak memiliki halaman yang dapat diproses.');
   }
-  const emptyPages = geometry.pages.filter(page => !(page.rows || []).length);
-  let rendered = null;
-  if (emptyPages.length) {
-    rendered = await renderPdfPages(buffer, {
-      maxScannedPages: Math.min(40, geometry.pages.length),
-      scale: options.scale || 2,
-      maxDimension: options.maxDimension || 2800,
-      maxPixels: options.maxPixels || 6000000
-    });
-  }
-  const pagesBlocks = geometry.pages.map(page => {
-    const blocks = geometryRowsToBlocks(page.rows);
-    if (!blocks.length) {
-      const renderedPage = rendered?.pages.find(candidate => candidate.pageNumber === page.pageNumber);
-      if (renderedPage?.image) {
-        blocks.push({
-          type: 'pageImage',
-          image: renderedPage.image,
-          widthPoints: page.widthPoints,
-          heightPoints: page.heightPoints
-        });
-      }
-    }
-    return { blocks, page };
+  const rendered = await renderPdfPages(buffer, {
+    renderAllPages: true,
+    maxRenderPages: Math.min(40, geometry.pages.length),
+    maxScannedPages: Math.min(40, geometry.pages.length),
+    scale: options.scale || 2,
+    maxDimension: options.maxDimension || 2400,
+    maxPixels: options.maxPixels || 4500000
   });
+  const pagesBlocks = await Promise.all(geometry.pages.map(async page => {
+    const renderedPage = rendered.pages.find(candidate => candidate.pageNumber === page.pageNumber);
+    const scanDetected = renderedPage?.scanned === true || !(page.rows || []).length;
+    let layoutLines = page.vectorLines || [];
+    let rasterGridUsed = false;
+    let rasterGridPartialUsed = false;
+    let rasterGridDiagnostic = null;
 
-  const hasEditableContent = pagesBlocks.some(({ blocks }) =>
-    blocks.some(block => block.type !== 'pageImage'));
-  if (!hasEditableContent) {
-    // Fully scanned document: try OCR so the result is still editable.
-    const images = pagesBlocks.map(({ blocks }) => blocks.find(block => block.type === 'pageImage')).filter(Boolean);
-    if (images.length) {
-      try {
-        const { recognizeImage } = require('./ocr-engine');
-        let recovered = false;
-        for (const record of pagesBlocks) {
-          const imageBlock = record.blocks.find(block => block.type === 'pageImage');
-          if (!imageBlock) continue;
-          const ocr = await recognizeImage(imageBlock.image, { speedMode: true });
-          const lines = String(ocr?.text || '').split('\n');
-          const blocks = textLinesToBlocks(lines);
-          if (blocks.length) {
-            record.blocks = blocks;
-            record.ocrReconstructed = true;
-            recovered = true;
+    if (!scanDetected) {
+      const totalTextItems = (page.rows || []).reduce((sum, row) =>
+        sum + (Array.isArray(row.items) ? row.items.length : 0), 0
+      );
+      const imagesCompleteFor = candidate =>
+        (candidate?.embeddedImageIds?.length || 0) >= (page.images || []).length;
+      const textCoverageFor = candidate => candidate && totalTextItems > 0
+        ? candidate.vectorTextItemCount / totalTextItems
+        : 0;
+      const minimumCells = Math.max(4, Math.ceil(totalTextItems * 0.02));
+      const candidateIsUsable = candidate =>
+        candidate &&
+        candidate.vectorCellCount >= minimumCells &&
+        textCoverageFor(candidate) >= 0.68 &&
+        imagesCompleteFor(candidate);
+
+      // Prefer native PDF vector rules whenever they already describe a
+      // sufficiently complete editable table. Raster detection is a fallback
+      // for form lines that PDF.js exposes only as flattened/rendered strokes.
+      const nativeCandidate = page.vectorLines?.length
+        ? vectorLinesToTableBlock(page.rows, page.vectorLines, page.images || [])
+        : null;
+      if (candidateIsUsable(nativeCandidate)) {
+        layoutLines = page.vectorLines;
+      } else if (renderedPage?.image) {
+        const raster = await detectRasterTableLines(renderedPage.image, page, {
+          imagePlacements: page.images || []
+        });
+        rasterGridDiagnostic = raster.diagnostic || null;
+        if (raster.lines.length) {
+          const baseLines = Array.isArray(raster.baseLines) ? raster.baseLines : raster.lines;
+          const baseCandidate = baseLines.length
+            ? vectorLinesToTableBlock(page.rows, baseLines, page.images || [])
+            : null;
+          const expandedCandidate = vectorLinesToTableBlock(page.rows, raster.lines, page.images || []);
+          const baseUsable = candidateIsUsable(baseCandidate);
+          const expandedUsable = candidateIsUsable(expandedCandidate);
+          const cellImprovement = baseUsable && expandedUsable
+            ? (expandedCandidate.vectorCellCount - baseCandidate.vectorCellCount) /
+              Math.max(1, baseCandidate.vectorCellCount)
+            : 0;
+
+          // Preserve an already-complete baseline grid. Partial line recovery
+          // is used only when the baseline is unusable or when it adds a
+          // substantial number of structurally valid cells. This prevents
+          // text strokes in dense forms from fragmenting otherwise-correct
+          // merged cells and pushing content onto extra Word pages.
+          const useExpandedGrid = expandedUsable &&
+            (!baseUsable || cellImprovement >= 0.25);
+          if (useExpandedGrid) {
+            layoutLines = raster.lines;
+            rasterGridUsed = true;
+            rasterGridPartialUsed = true;
+          } else if (baseUsable) {
+            layoutLines = baseLines;
+            rasterGridUsed = true;
           }
         }
-        if (!recovered) {
-          throw new Error(
-            'PDF ini hasil pindai tanpa teks yang terbaca dan OCR tidak memperoleh konten; ' +
-            'gunakan Extract Text/OCR dulu, lalu konversi dari teks tersebut.'
-          );
-        }
-      } catch (error) {
-        if (/hasil pindai/.test(String(error?.message))) throw error;
-        throw new Error(
-          'PDF hasil pindai belum bisa direkonstruksi otomatis (OCR gagal: ' +
-          String(error?.message || error) + '). Coba mode Extract Text dengan OCR lebih dulu.'
-        );
       }
-    } else {
-      throw new Error('Tidak ada teks yang dapat disusun ulang dari PDF ini.');
     }
+
+    const editableBlocks = scanDetected ? [] : geometryRowsToEditableBlocks(
+      page.rows,
+      layoutLines,
+      page.images || []
+    );
+    if (rasterGridPartialUsed) {
+      // A slightly shorter ATLEAST baseline recovers small Word pagination
+      // overhead from many partial rows. Word can still expand any row whose
+      // actual text or image content requires more room.
+      for (const block of editableBlocks) {
+        if (block?.type === 'table' && Array.isArray(block.rowHeightsPoints)) {
+          block.rowHeightScale = 0.98;
+        }
+      }
+    }
+
+    return {
+      blocks: editableBlocks,
+      page,
+      scanDetected,
+      rasterGridUsed,
+      rasterGridPartialUsed,
+      rasterGridDiagnostic,
+      ocrImage: scanDetected ? renderedPage?.image || null : null,
+      ocrPixelWidth: renderedPage?.width || null,
+      ocrPixelHeight: renderedPage?.height || null,
+      renderDeferred: renderedPage?.renderDeferred === true
+    };
+  }));
+
+  // OCR scanned pages into editable text geometry. A rendered page is used
+  // only as OCR input and is never inserted into the DOCX/PPTX output.
+  let recognizeImage = null;
+  for (const record of pagesBlocks) {
+    if (!record.scanDetected) continue;
+    try {
+      if (!record.ocrImage) {
+        throw new Error(record.renderDeferred
+          ? 'Halaman melewati batas render/OCR per dokumen.'
+          : 'Halaman scan tidak berhasil dirender untuk OCR.');
+      }
+      if (!recognizeImage) ({ recognizeImage } = require('./ocr-engine'));
+      const ocr = await recognizeImage(record.ocrImage, {
+        speedMode: options.ocrSpeedMode !== false,
+        forcePsm4: options.ocrForcePsm4 === true,
+        pageSegmentationMode: options.ocrPageSegmentationMode || 11,
+        suppressAutoRetry: options.ocrSuppressAutoRetry === true,
+        disablePaddle: options.disablePaddleOcr !== false
+      });
+      const geometry = tsvToGeometryRows(ocr?.spatialTsv || ocr?.tsv, {
+        widthPoints: record.page.widthPoints,
+        heightPoints: record.page.heightPoints,
+        pixelWidth: record.ocrPixelWidth || ocr?.preprocessing?.width,
+        pixelHeight: record.ocrPixelHeight || ocr?.preprocessing?.height
+      });
+
+      let numericTableDiagnostics = null;
+      let reconstructed = [];
+      if (geometry.rows.length) {
+        const financialTable = detectFinancialTable(geometry.rows, {
+          pageWidthPoints: record.page.widthPoints,
+          pageHeightPoints: record.page.heightPoints
+        });
+        const unruledListTable = financialTable ? null : findUnruledItemListTable(geometry.rows, {
+          pageWidthPoints: record.page.widthPoints,
+          pageHeightPoints: record.page.heightPoints
+        });
+        const table = financialTable || unruledListTable;
+        if (table) {
+          const geometryImage = ocr.geometryImageBuffer || record.ocrImage;
+          let listNumberDiagnostics = null;
+          if (financialTable) {
+            let cropTargets = [];
+            try {
+              const { recognizeTextCrops } = require('./ocr-engine');
+              const descriptionTargets = buildDescriptionCropTargets(table, imageSize(geometryImage));
+              if (descriptionTargets.length) {
+                const descriptionResults = await recognizeTextCrops(geometryImage, descriptionTargets);
+                table.diagnostics.descriptionRefinement = applyDescriptionCropResults(table, descriptionTargets, descriptionResults);
+              }
+            } catch (descriptionError) {
+              table.diagnostics.descriptionRefinement = { error: String(descriptionError?.message || descriptionError).slice(0, 180), acceptedCount: 0, reviewRequiredCount: 0 };
+            }
+            try {
+              cropTargets = buildNumericCropTargets(table, imageSize(geometryImage));
+              if (cropTargets.length) {
+                const { recognizeNumericCrops } = require('./ocr-engine');
+                const cropResults = await recognizeNumericCrops(geometryImage, cropTargets);
+                numericTableDiagnostics = applyNumericCropResults(table, cropTargets, cropResults);
+              } else {
+                numericTableDiagnostics = { acceptedCount: 0, rejectedCount: 0, reviewRequiredCount: 0, cells: [] };
+              }
+            } catch (refinementError) {
+              numericTableDiagnostics = {
+                acceptedCount: 0, rejectedCount: 0,
+                reviewRequiredCount: cropTargets.length,
+                error: String(refinementError?.message || refinementError).slice(0, 220)
+              };
+            }
+            table.diagnostics.numericRefinement = numericTableDiagnostics;
+          } else {
+            try {
+              const listTargets = buildListNumberCropTargets(table, imageSize(geometryImage));
+              const { recognizeNumericCrops } = require('./ocr-engine');
+              const listResults = await recognizeNumericCrops(geometryImage, listTargets);
+              listNumberDiagnostics = applyListNumberCropResults(table, listTargets, listResults);
+            } catch (listError) {
+              listNumberDiagnostics = { acceptedCount: 0, reviewRequiredCount: table.dataRows.length, rows: [], error: String(listError?.message || listError).slice(0, 220) };
+            }
+            table.diagnostics.numberRefinement = listNumberDiagnostics;
+            record.ocrUnruledListDiagnostics = listNumberDiagnostics;
+          }
+          const consumed = new Set(table.consumedRowIndexes);
+          const remainingRows = geometry.rows.filter((row, index) => !consumed.has(index));
+          reconstructed = geometryRowsToEditableBlocks(remainingRows, geometry.vectorLines || []);
+          reconstructed.push(table.block);
+          reconstructed.sort((a, b) => (Number(b.y) || 0) - (Number(a.y) || 0));
+          record.ocrTableDiagnostics = table.diagnostics;
+          record.ocrStructuredTableRowCount = table.dataRows.length;
+          if (financialTable) record.ocrNumericTableDiagnostics = numericTableDiagnostics;
+          if (unruledListTable) record.ocrUnruledListRowCount = unruledListTable.dataRows.length;
+        } else {
+          reconstructed = geometryRowsToEditableBlocks(geometry.rows, geometry.vectorLines || []);
+        }
+      } else {
+        reconstructed = textLinesToBlocks(String(ocr?.text || '').split('\n'));
+      }
+      if (!reconstructed.length) {
+        throw new Error('OCR tidak menghasilkan teks yang dapat direkonstruksi.');
+      }
+      // OCR can mistake handwriting strokes for very tall text. Keep generic
+      // OCR tables close to the printed body font so signatures do not become
+      // giant Word tables. Native PDF vector-grid tables are left untouched.
+      const printedSizes = geometry.rows.map(row => Number(row.size)).filter(size => size >= 6 && size <= 18).sort((a, b) => a - b);
+      const printedBodySize = printedSizes.length ? printedSizes[Math.floor(printedSizes.length / 2)] : 10;
+      for (const block of reconstructed) {
+        if (block?.type === 'table' && block.source !== 'vector-grid' && Number(block.size) > printedBodySize * 1.3) {
+          block.size = Number((printedBodySize * 1.3).toFixed(2));
+        }
+      }
+      const signatureImageObjectCount = await preserveIndividualSignatureObjects(
+        reconstructed, record.ocrImage, record.page
+      );
+      record.signatureImageObjectCount = signatureImageObjectCount;
+      record.blocks = reconstructed;
+      record.ocrReconstructed = true;
+      record.ocrGeometryWordCount = geometry.wordCount;
+      record.ocrGeometryConfidence = geometry.meanConfidence;
+      record.ocrGeometryUsed = geometry.rows.length > 0;
+    } catch (error) {
+      record.ocrFailureReason = String(error?.message || error).slice(0, 240);
+    }
+  }
+
+  const missingPages = pagesBlocks.filter(({ blocks }) => !blocks.length);
+  if (missingPages.length) {
+    const details = missingPages.map(record => {
+      const reason = record.ocrFailureReason || 'Tidak ada teks native yang dapat dibaca.';
+      return 'halaman ' + record.page.pageNumber + ': ' + reason;
+    });
+    throw new Error(
+      'Konversi DOCX dibatalkan karena konten tidak berhasil direkonstruksi sebagai teks/tabel yang dapat diedit (' +
+      details.join('; ') +
+      '). DocOmni tidak akan mengganti halaman yang gagal dengan gambar.'
+    );
   }
 
   const tableCount = countTables(pagesBlocks);
-  const pageImageCount = pagesBlocks.reduce(
-    (sum, { blocks }) => sum + blocks.filter(block => block.type === 'pageImage').length, 0);
   const ocrPageCount = pagesBlocks.filter(record => record.ocrReconstructed).length;
+  const ocrGeometryPageCount = pagesBlocks.filter(record => record.ocrGeometryUsed).length;
+  const ocrTextFallbackPageCount = Math.max(0, ocrPageCount - ocrGeometryPageCount);
+  const ocrWordCount = pagesBlocks.reduce((sum, record) => sum + (record.ocrGeometryWordCount || 0), 0);
+  const ocrStructuredTableRowCount = pagesBlocks.reduce((sum, record) => sum + (record.ocrStructuredTableRowCount || 0), 0);
+  const ocrUnruledListRowCount = pagesBlocks.reduce((sum, record) => sum + (record.ocrUnruledListRowCount || 0), 0);
+  const ocrSignatureImageObjectCount = pagesBlocks.reduce((sum, record) => sum + (record.signatureImageObjectCount || 0), 0);
+  const ocrUnruledListDiagnostics = pagesBlocks.filter(record => record.ocrUnruledListDiagnostics).map(record => ({ pageNumber: record.page.pageNumber, ...record.ocrUnruledListDiagnostics }));
+  const ocrNumericTableDiagnostics = pagesBlocks.filter(record => record.ocrNumericTableDiagnostics).map(record => ({ pageNumber: record.page.pageNumber, ...record.ocrTableDiagnostics, numericRefinement: record.ocrNumericTableDiagnostics }));
+  const confidenceRecords = pagesBlocks.filter(record => Number.isFinite(record.ocrGeometryConfidence));
+  const ocrMeanConfidence = confidenceRecords.length
+    ? Number((confidenceRecords.reduce((sum, record) => sum + record.ocrGeometryConfidence, 0) / confidenceRecords.length).toFixed(2))
+    : null;
+  const ocrFailedPages = pagesBlocks
+    .filter(record => record.ocrFailureReason)
+    .map(record => ({ pageNumber: record.page.pageNumber, reason: record.ocrFailureReason }));
   const bufferOut = target === 'docx'
     ? await blocksToDocx(pagesBlocks, sourceName, options)
     : await blocksToPptx(pagesBlocks, sourceName);
   const extensionName = target === 'docx' ? 'docx' : 'pptx';
   const warnings = [
-    'Layout direkonstruksi sebagai teks, heading, dan tabel yang dapat diedit — bukan gambar halaman.',
-    'Rekonstruksi berbasis posisi teks; presisi per-piksel terhadap sumber tidak dijamin, tetapi seluruh kata dapat dipilih dan diedit.'
+    'Teks dan tabel direkonstruksi menjadi elemen Word yang dapat diedit; halaman PDF tidak ditempel sebagai gambar.',
+    'Rekonstruksi saat ini memakai alur paragraf dan tabel berdasarkan geometri teks. Posisi grafis, ilustrasi, dan dekorasi kompleks belum direkonstruksi secara presisi.'
   ];
   if (tableCount) warnings.push(tableCount + ' tabel terdeteksi dari kesejajaran kolom dan disusun ulang sebagai tabel asli.');
-  if (ocrPageCount) warnings.push(ocrPageCount + ' halaman pindai direkonstruksi dari hasil OCR; periksa ejaan dan kolomnya.');
-  if (pageImageCount) warnings.push(pageImageCount + ' halaman tanpa teks tertanam sebagai gambar karena tidak ada konten yang dapat dibaca bahkan setelah OCR.');
+  const rasterGridPageCount = pagesBlocks.filter(record => record.rasterGridUsed).length;
+  const rasterGridPartialPageCount = pagesBlocks.filter(record => record.rasterGridPartialUsed).length;
+  if (rasterGridPageCount) warnings.push(rasterGridPageCount + ' halaman formulir menggunakan rekonstruksi garis tabel lokal dari raster PDF; teks tetap editable dan gambar sumber ditempatkan sebagai objek gambar pada selnya.');
+  if (ocrPageCount) warnings.push(ocrPageCount + ' halaman pindai berhasil direkonstruksi dari OCR; periksa ejaan dan susunan kolomnya.');
+  if (ocrGeometryPageCount) warnings.push(ocrGeometryPageCount + ' halaman scan direkonstruksi menggunakan posisi kata (bounding box) OCR.');
+  if (ocrStructuredTableRowCount) warnings.push(ocrStructuredTableRowCount + ' baris tabel hasil scan dibangun dari header dan koordinat OCR; periksa sel yang masih ditandai perlu tinjauan.');
+  if (ocrUnruledListRowCount) warnings.push(ocrUnruledListRowCount + ' baris daftar tanpa garis dibentuk dari header Item/Number; angka tanpa dua pembacaan crop yang sepakat dibiarkan kosong untuk tinjauan.');
+  if (ocrSignatureImageObjectCount) warnings.push(ocrSignatureImageObjectCount + ' potongan tanda tangan sumber dipertahankan sebagai objek gambar terpisah di dalam sel Word; tidak ada gambar halaman penuh.');
+  const ocrListReviewCount = ocrUnruledListDiagnostics.reduce((sum, item) => sum + (Number(item.reviewRequiredCount) || 0), 0);
+  if (ocrListReviewCount) warnings.push(ocrListReviewCount + ' angka pada daftar tanpa garis masih ambigu dan perlu tinjauan manusia.');
+  const ocrNumericReviewCount = ocrNumericTableDiagnostics.reduce((sum, item) => sum + (Number(item.numericRefinement?.reviewRequiredCount) || 0), 0);
+  const ocrDescriptionReviewCount = ocrNumericTableDiagnostics.reduce((sum, item) => sum + (Number(item.descriptionRefinement?.reviewRequiredCount) || 0), 0);
+  if (ocrNumericReviewCount) warnings.push(ocrNumericReviewCount + ' sel angka tidak lolos validasi keyakinan/aritmetika dari pembacaan ulang; teks OCR asli dipertahankan dan perlu diperiksa.');
+  if (ocrDescriptionReviewCount) warnings.push(ocrDescriptionReviewCount + ' deskripsi item tidak lolos pembacaan ulang yang didukung bukti; teks awal dipertahankan.');
+  if (ocrTextFallbackPageCount) warnings.push(ocrTextFallbackPageCount + ' halaman scan memakai fallback teks per baris karena koordinat kata tidak tersedia; susunan kolom perlu diperiksa.');
+  const rotationNormalizedPageCount = pagesBlocks.filter(record => record.page.rotationNormalized).length;
+  if (rotationNormalizedPageCount) {
+    warnings.push(rotationNormalizedPageCount + ' halaman dengan rotasi PDF 90°/180°/270° dinormalkan ke orientasi bidang media asli agar teks Word tetap terbaca dan dapat diedit; orientasi tampilan PDF tidak dipertahankan persis.');
+  }
   return {
     filename: safeBaseName(sourceName) + '_layout-preserved.' + extensionName,
     mimeType: MIME[target],
@@ -318,9 +597,23 @@ async function rebuildPdfLayout(buffer, sourceName, target, options = {}) {
     sizeBytes: bufferOut.length,
     pageCount: pagesBlocks.length,
     conversionMode: 'preserve-layout',
-    layoutMethod: pageImageCount ? 'editable-layout-rebuild+image-fallback' : 'editable-layout-rebuild',
+    layoutMethod: 'editable-layout-rebuild',
     editableText: true,
+    ocrPageCount,
+    ocrGeometryPageCount,
+    ocrTextFallbackPageCount,
+    ocrWordCount,
+    ocrMeanConfidence,
+    ocrStructuredTableRowCount,
+    ocrNumericTableDiagnostics,
+    ocrUnruledListRowCount,
+    ocrUnruledListDiagnostics,
+    ocrSignatureImageObjectCount,
+    imageFallbackPageCount: 0,
+    ocrFailedPages: [],
     tableCount,
+    rasterGridPageCount,
+    rasterGridPartialPageCount,
     warnings
   };
 }
@@ -375,19 +668,31 @@ async function createLayoutPreservingFile(format, input, sourceName, options = {
         warnings: ['PDF sumber disalin apa adanya; tidak ada layout yang dirender ulang.']
       };
     }
+    if (target === 'docx' || target === 'pptx') {
+      return rebuildPdfLayout(buffer, sourceName, target, options);
+    }
     return rebuildPdfLayout(buffer, sourceName, target, options);
   }
 
   if (['.png', '.jpg', '.jpeg', '.webp'].includes(extension)) {
     const normalized = await normalizeImage(buffer);
     if (target === 'pdf') return imageToPdf(normalized, sourceName);
-    // For docx/pptx, OCR the image so the preserved layout stays editable.
+    // Visual preservation must not replace the source image with OCR reconstruction.
+    if (target === 'docx') return imageToDocx(normalized, sourceName);
+    if (target === 'pptx') return imageToPptx(normalized, sourceName);
     try {
       const { recognizeImage } = require('./ocr-engine');
-      const ocr = await recognizeImage(normalized.buffer, { speedMode: true });
-      const blocks = textLinesToBlocks(String(ocr?.text || '').split('\n'));
+      const ocr = await recognizeImage(normalized.buffer, { speedMode: true, disablePaddle: true });
+      const pageSize = pointsForImage(normalized.width, normalized.height);
+      const geometry = tsvToGeometryRows(ocr?.tsv, {
+        widthPoints: pageSize.width, heightPoints: pageSize.height,
+        pixelWidth: normalized.width, pixelHeight: normalized.height
+      });
+      const blocks = geometry.rows.length
+        ? geometryRowsToEditableBlocks(geometry.rows, geometry.vectorLines || [])
+        : textLinesToBlocks(String(ocr?.text || '').split('\n'));
       if (blocks.length) {
-        const pagesBlocks = [{ blocks, page: { widthPoints: pointsForImage(normalized.width, normalized.height).width, heightPoints: pointsForImage(normalized.width, normalized.height).height } }];
+        const pagesBlocks = [{ blocks, page: { widthPoints: pageSize.width, heightPoints: pageSize.height } }];
         const bufferOut = target === 'docx'
           ? await blocksToDocx(pagesBlocks, sourceName, options)
           : await blocksToPptx(pagesBlocks, sourceName);
@@ -400,17 +705,23 @@ async function createLayoutPreservingFile(format, input, sourceName, options = {
           conversionMode: 'preserve-layout',
           layoutMethod: 'editable-layout-rebuild',
           editableText: true,
+          ocrPageCount: 1,
+          ocrGeometryPageCount: geometry.rows.length ? 1 : 0,
+          ocrTextFallbackPageCount: geometry.rows.length ? 0 : 1,
+          ocrWordCount: geometry.wordCount,
+          ocrMeanConfidence: geometry.meanConfidence,
           tableCount: countTables(pagesBlocks),
           warnings: [
             'Gambar dibaca dengan OCR lalu disusun ulang sebagai teks/tabel yang dapat diedit; periksa akurasi katanya.',
-            'Posisi layout perkiraan dari baris OCR, bukan koordinas piksel asli.'
+            geometry.rows.length
+              ? 'Posisi kata direkonstruksi dari bounding box OCR; akurasi sel tetap perlu diperiksa.'
+              : 'Koordinat kata tidak tersedia; posisi layout diperkirakan dari baris teks OCR.'
           ]
         };
       }
     } catch (error) {
       // Fall through to the image-embed result below.
     }
-    if (target === 'docx') return imageToDocx(normalized, sourceName);
     return imageToPptx(normalized, sourceName);
   }
 

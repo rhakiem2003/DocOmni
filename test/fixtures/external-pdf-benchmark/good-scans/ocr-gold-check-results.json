@@ -1,0 +1,188 @@
+{
+  "generatedAt": "2026-12-03T16:08:27.474Z",
+  "metricNote": "Unique normalized exact-word recall and expected field token checks; lexical indicators, not perfect field alignment or semantic/table-layout accuracy.",
+  "count": 5,
+  "meanWholeWordRecall": 0.9625,
+  "meanFieldTokenPassRate": 0.8347,
+  "results": [
+    {
+      "pdf": "scan-clean-200dpi.pdf",
+      "docxBytes": 11350,
+      "transcriptUniqueWords": 124,
+      "matchedUniqueWords": 122,
+      "missingUniqueWords": 2,
+      "wholeWordRecall": 0.9839,
+      "missingSample": [
+        "b",
+        "cc0"
+      ],
+      "fieldValueChecks": 6,
+      "fieldValueTokenPass": 5,
+      "fieldChecks": [
+        {
+          "value": "2026-10-06",
+          "ok": false
+        }
+      ],
+      "tablesExpected": 1,
+      "wordTables": 1,
+      "expectedTableRows": 5,
+      "wordTableRows": 3,
+      "imageObjects": 0,
+      "outputTextChars": 1248
+    },
+    {
+      "pdf": "scan-clean-invoice-200dpi.pdf",
+      "docxBytes": 11037,
+      "transcriptUniqueWords": 136,
+      "matchedUniqueWords": 122,
+      "missingUniqueWords": 14,
+      "wholeWordRecall": 0.8971,
+      "missingSample": [
+        "a",
+        "accounts",
+        "0001",
+        "september",
+        "bill",
+        "a4",
+        "285",
+        "420",
+        "899",
+        "160",
+        "960",
+        "at",
+        "17",
+        "cc0"
+      ],
+      "fieldValueChecks": 17,
+      "fieldValueTokenPass": 14,
+      "fieldChecks": [
+        {
+          "value": "2026-09-18",
+          "ok": false
+        },
+        {
+          "value": "accounts@larkfield.example",
+          "ok": false
+        },
+        {
+          "value": "SPECIMEN-TAX-0001",
+          "ok": false
+        }
+      ],
+      "tablesExpected": 0,
+      "wordTables": 0,
+      "expectedTableRows": 0,
+      "wordTableRows": 0,
+      "imageObjects": 0,
+      "outputTextChars": 1142
+    },
+    {
+      "pdf": "scan-letter.pdf",
+      "docxBytes": 10972,
+      "transcriptUniqueWords": 130,
+      "matchedUniqueWords": 125,
+      "missingUniqueWords": 5,
+      "wholeWordRecall": 0.9615,
+      "missingSample": [
+        "mc",
+        "2",
+        "after",
+        "that",
+        "cc0"
+      ],
+      "fieldValueChecks": 18,
+      "fieldValueTokenPass": 12,
+      "fieldChecks": [
+        {
+          "value": "BHS/MC/2026/118",
+          "ok": false
+        },
+        {
+          "value": "2026-09-21",
+          "ok": false
+        },
+        {
+          "value": "2026-09-14",
+          "ok": false
+        },
+        {
+          "value": "2200",
+          "ok": false
+        },
+        {
+          "value": "2450",
+          "ok": false
+        },
+        {
+          "value": "2026-11-01",
+          "ok": false
+        }
+      ],
+      "tablesExpected": 0,
+      "wordTables": 0,
+      "expectedTableRows": 0,
+      "wordTableRows": 0,
+      "imageObjects": 0,
+      "outputTextChars": 1286
+    },
+    {
+      "pdf": "scan-multipage-150dpi.pdf",
+      "docxBytes": 13392,
+      "transcriptUniqueWords": 318,
+      "matchedUniqueWords": 315,
+      "missingUniqueWords": 3,
+      "wholeWordRecall": 0.9906,
+      "missingSample": [
+        "975",
+        "cc0",
+        "local"
+      ],
+      "fieldValueChecks": 3,
+      "fieldValueTokenPass": 3,
+      "fieldChecks": [],
+      "tablesExpected": 2,
+      "wordTables": 1,
+      "expectedTableRows": 15,
+      "wordTableRows": 3,
+      "imageObjects": 0,
+      "outputTextChars": 3344
+    },
+    {
+      "pdf": "scan-rental-agreement.pdf",
+      "docxBytes": 12401,
+      "transcriptUniqueWords": 194,
+      "matchedUniqueWords": 190,
+      "missingUniqueWords": 4,
+      "wholeWordRecall": 0.9794,
+      "missingSample": [
+        "18",
+        "55",
+        "cc0",
+        "page"
+      ],
+      "fieldValueChecks": 20,
+      "fieldValueTokenPass": 17,
+      "fieldChecks": [
+        {
+          "value": "2026-11-01",
+          "ok": false
+        },
+        {
+          "value": "18500",
+          "ok": false
+        },
+        {
+          "value": "55000",
+          "ok": false
+        }
+      ],
+      "tablesExpected": 1,
+      "wordTables": 1,
+      "expectedTableRows": 6,
+      "wordTableRows": 3,
+      "imageObjects": 0,
+      "outputTextChars": 2294
+    }
+  ]
+}

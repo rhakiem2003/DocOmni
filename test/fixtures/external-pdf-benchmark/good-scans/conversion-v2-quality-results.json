@@ -1,0 +1,492 @@
+{
+  "generatedAt": "2026-12-04T23:31:45.680Z",
+  "count": 5,
+  "sourcePages": 8,
+  "totalOcrPages": 8,
+  "allConversionsSucceeded": true,
+  "meanWholeWordRecall": 0.9813,
+  "meanNumericTokenRecall": 0.9493,
+  "fullPageImageFallbackPages": 0,
+  "results": [
+    {
+      "source": "scan-clean-200dpi.pdf",
+      "sourceBytes": 301060,
+      "docx": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\converted-docx-v2\\scan-clean-200dpi-table-v2.docx",
+      "docxBytes": 11235,
+      "sourcePages": 1,
+      "ocrPages": 1,
+      "geometryPages": 1,
+      "tableCount": 1,
+      "tableRows": 5,
+      "mediaObjects": 0,
+      "imageFallbackPages": 0,
+      "structuredTableRows": 0,
+      "meanWholeWordRecall": 0.9919,
+      "numericTokenRecall": 0.9286,
+      "missingNumbers": [
+        "cc0"
+      ],
+      "goldFieldCount": 6,
+      "goldFieldsTokenMatched": 5,
+      "goldFieldsMissing": [
+        "2026-10-06"
+      ],
+      "numericRefinement": [],
+      "descriptionRefinement": [],
+      "warnings": [
+        "Teks dan tabel direkonstruksi menjadi elemen Word yang dapat diedit; halaman PDF tidak ditempel sebagai gambar.",
+        "Rekonstruksi saat ini memakai alur paragraf dan tabel berdasarkan geometri teks. Posisi grafis, ilustrasi, dan dekorasi kompleks belum direkonstruksi secara presisi.",
+        "1 tabel terdeteksi dari kesejajaran kolom dan disusun ulang sebagai tabel asli.",
+        "1 halaman pindai berhasil direkonstruksi dari OCR; periksa ejaan dan susunan kolomnya.",
+        "1 halaman scan direkonstruksi menggunakan posisi kata (bounding box) OCR."
+      ],
+      "elapsedMs": 14167
+    },
+    {
+      "source": "scan-clean-invoice-200dpi.pdf",
+      "sourceBytes": 276324,
+      "docx": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\converted-docx-v2\\scan-clean-invoice-200dpi-table-v2.docx",
+      "docxBytes": 11245,
+      "sourcePages": 1,
+      "ocrPages": 1,
+      "geometryPages": 1,
+      "tableCount": 1,
+      "tableRows": 7,
+      "mediaObjects": 0,
+      "imageFallbackPages": 0,
+      "structuredTableRows": 6,
+      "meanWholeWordRecall": 0.9853,
+      "numericTokenRecall": 0.9574,
+      "missingNumbers": [
+        "0001",
+        "cc0"
+      ],
+      "goldFieldCount": 17,
+      "goldFieldsTokenMatched": 15,
+      "goldFieldsMissing": [
+        "2026-09-18",
+        "SPECIMEN-TAX-0001"
+      ],
+      "numericRefinement": [
+        {
+          "acceptedCount": 18,
+          "rejectedCount": 0,
+          "arithmeticValidatedRows": 6,
+          "rows": [
+            {
+              "rowIndex": 1,
+              "description": "A4 copier paper, 75 gsm, ream of 500",
+              "arithmeticValidated": true
+            },
+            {
+              "rowIndex": 2,
+              "description": "Ballpoint pens, blue, box of 50",
+              "arithmeticValidated": true
+            },
+            {
+              "rowIndex": 3,
+              "description": "Lever-arch files, A4, pack of 10",
+              "arithmeticValidated": true
+            },
+            {
+              "rowIndex": 4,
+              "description": "Whiteboard markers, assorted, pack of 4",
+              "arithmeticValidated": true
+            },
+            {
+              "rowIndex": 5,
+              "description": "Desk organiser, mesh, black",
+              "arithmeticValidated": true
+            },
+            {
+              "rowIndex": 6,
+              "description": "Sticky notes, 76 x 76 mm, pack of 12",
+              "arithmeticValidated": true
+            }
+          ],
+          "cells": [
+            {
+              "rowIndex": 1,
+              "description": "A4 copier paper, 75 gsm, ream of 500",
+              "field": "qty",
+              "original": "20",
+              "refined": "20",
+              "confidence": 97,
+              "accepted": true,
+              "arithmeticValidated": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 1,
+              "description": "A4 copier paper, 75 gsm, ream of 500",
+              "field": "unitPrice",
+              "original": "¥285.00",
+              "refined": "285.00",
+              "confidence": 96,
+              "accepted": true,
+              "arithmeticValidated": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 1,
+              "description": "A4 copier paper, 75 gsm, ream of 500",
+              "field": "amount",
+              "original": "5,700.00",
+              "refined": "5,700.00",
+              "confidence": 0,
+              "accepted": true,
+              "arithmeticValidated": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 2,
+              "description": "Ballpoint pens, blue, box of 50",
+              "field": "qty",
+              "original": "",
+              "refined": "4",
+              "confidence": 96,
+              "accepted": true,
+              "arithmeticValidated": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 2,
+              "description": "Ballpoint pens, blue, box of 50",
+              "field": "unitPrice",
+              "original": "420.00",
+              "refined": "420.00",
+              "confidence": 58,
+              "accepted": true,
+              "arithmeticValidated": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 2,
+              "description": "Ballpoint pens, blue, box of 50",
+              "field": "amount",
+              "original": "1,680.00",
+              "refined": "1,680.00",
+              "confidence": 40,
+              "accepted": true,
+              "arithmeticValidated": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 3,
+              "description": "Lever-arch files, A4, pack of 10",
+              "field": "qty",
+              "original": "",
+              "refined": "3",
+              "confidence": 92,
+              "accepted": true,
+              "arithmeticValidated": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 3,
+              "description": "Lever-arch files, A4, pack of 10",
+              "field": "unitPrice",
+              "original": "¥899.00",
+              "refined": "899.00",
+              "confidence": 96,
+              "accepted": true,
+              "arithmeticValidated": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 3,
+              "description": "Lever-arch files, A4, pack of 10",
+              "field": "amount",
+              "original": "¥2,697.00",
+              "refined": "2,697.00",
+              "confidence": 96,
+              "accepted": true,
+              "arithmeticValidated": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 4,
+              "description": "Whiteboard markers, assorted, pack of 4",
+              "field": "qty",
+              "original": "",
+              "refined": "6",
+              "confidence": 95,
+              "accepted": true,
+              "arithmeticValidated": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 4,
+              "description": "Whiteboard markers, assorted, pack of 4",
+              "field": "unitPrice",
+              "original": "£160.00",
+              "refined": "160.00",
+              "confidence": 96,
+              "accepted": true,
+              "arithmeticValidated": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 4,
+              "description": "Whiteboard markers, assorted, pack of 4",
+              "field": "amount",
+              "original": "¥960.00",
+              "refined": "960.00",
+              "confidence": 96,
+              "accepted": true,
+              "arithmeticValidated": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 5,
+              "description": "Desk organiser, mesh, black",
+              "field": "qty",
+              "original": "",
+              "refined": "5",
+              "confidence": 95,
+              "accepted": true,
+              "arithmeticValidated": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 5,
+              "description": "Desk organiser, mesh, black",
+              "field": "unitPrice",
+              "original": "349.00",
+              "refined": "349.00",
+              "confidence": 0,
+              "accepted": true,
+              "arithmeticValidated": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 5,
+              "description": "Desk organiser, mesh, black",
+              "field": "amount",
+              "original": "?1,745.00",
+              "refined": "1,745.00",
+              "confidence": 96,
+              "accepted": true,
+              "arithmeticValidated": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 6,
+              "description": "Sticky notes, 76 x 76 mm, pack of 12",
+              "field": "qty",
+              "original": "",
+              "refined": "8",
+              "confidence": 96,
+              "accepted": true,
+              "arithmeticValidated": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 6,
+              "description": "Sticky notes, 76 x 76 mm, pack of 12",
+              "field": "unitPrice",
+              "original": "$240.00",
+              "refined": "240.00",
+              "confidence": 96,
+              "accepted": true,
+              "arithmeticValidated": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 6,
+              "description": "Sticky notes, 76 x 76 mm, pack of 12",
+              "field": "amount",
+              "original": "¥1,920.00",
+              "refined": "1,920.00",
+              "confidence": 96,
+              "accepted": true,
+              "arithmeticValidated": true,
+              "reviewRequired": false
+            }
+          ],
+          "reviewRequiredCount": 0
+        }
+      ],
+      "descriptionRefinement": [
+        {
+          "acceptedCount": 6,
+          "rejectedCount": 0,
+          "rows": [
+            {
+              "rowIndex": 1,
+              "original": "A4 copier paper, 75 gsm, of 500",
+              "refined": "A4 copier paper, 75 gsm, ream of 500",
+              "confidence": 95,
+              "overlap": 0.875,
+              "accepted": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 2,
+              "original": "Ballpoint pens, blue, box of 50",
+              "refined": "Ballpoint pens, blue, box of 50",
+              "confidence": 90,
+              "overlap": 1,
+              "accepted": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 3,
+              "original": "Lever-arch files, A4, pack of 10",
+              "refined": "Lever-arch files, A4, pack of 10",
+              "confidence": 88,
+              "overlap": 1,
+              "accepted": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 4,
+              "original": "Whiteboard markers, assorted, pack of 4",
+              "refined": "Whiteboard markers, assorted, pack of 4",
+              "confidence": 96,
+              "overlap": 1,
+              "accepted": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 5,
+              "original": "Desk organiser, mesh, black",
+              "refined": "Desk organiser, mesh, black",
+              "confidence": 96,
+              "overlap": 1,
+              "accepted": true,
+              "reviewRequired": false
+            },
+            {
+              "rowIndex": 6,
+              "original": "Sticky notes, 76 x 76 mm, pack of 12",
+              "refined": "Sticky notes, 76 x 76 mm, pack of 12",
+              "confidence": 88,
+              "overlap": 1.125,
+              "accepted": true,
+              "reviewRequired": false
+            }
+          ],
+          "reviewRequiredCount": 0
+        }
+      ],
+      "warnings": [
+        "Teks dan tabel direkonstruksi menjadi elemen Word yang dapat diedit; halaman PDF tidak ditempel sebagai gambar.",
+        "Rekonstruksi saat ini memakai alur paragraf dan tabel berdasarkan geometri teks. Posisi grafis, ilustrasi, dan dekorasi kompleks belum direkonstruksi secara presisi.",
+        "1 tabel terdeteksi dari kesejajaran kolom dan disusun ulang sebagai tabel asli.",
+        "1 halaman pindai berhasil direkonstruksi dari OCR; periksa ejaan dan susunan kolomnya.",
+        "1 halaman scan direkonstruksi menggunakan posisi kata (bounding box) OCR.",
+        "6 baris tabel numerik dibangun dari header dan batas kolom OCR; periksa sel yang masih ditandai perlu tinjauan."
+      ],
+      "elapsedMs": 15370
+    },
+    {
+      "source": "scan-letter.pdf",
+      "sourceBytes": 202957,
+      "docx": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\converted-docx-v2\\scan-letter-table-v2.docx",
+      "docxBytes": 10931,
+      "sourcePages": 1,
+      "ocrPages": 1,
+      "geometryPages": 1,
+      "tableCount": 0,
+      "tableRows": 0,
+      "mediaObjects": 0,
+      "imageFallbackPages": 0,
+      "structuredTableRows": 0,
+      "meanWholeWordRecall": 0.9615,
+      "numericTokenRecall": 0.9444,
+      "missingNumbers": [
+        "cc0"
+      ],
+      "goldFieldCount": 18,
+      "goldFieldsTokenMatched": 12,
+      "goldFieldsMissing": [
+        "BHS/MC/2026/118",
+        "2026-09-21",
+        "2026-09-14",
+        "2200",
+        "2450",
+        "2026-11-01"
+      ],
+      "numericRefinement": [],
+      "descriptionRefinement": [],
+      "warnings": [
+        "Teks dan tabel direkonstruksi menjadi elemen Word yang dapat diedit; halaman PDF tidak ditempel sebagai gambar.",
+        "Rekonstruksi saat ini memakai alur paragraf dan tabel berdasarkan geometri teks. Posisi grafis, ilustrasi, dan dekorasi kompleks belum direkonstruksi secara presisi.",
+        "1 halaman pindai berhasil direkonstruksi dari OCR; periksa ejaan dan susunan kolomnya.",
+        "1 halaman scan direkonstruksi menggunakan posisi kata (bounding box) OCR."
+      ],
+      "elapsedMs": 13592
+    },
+    {
+      "source": "scan-multipage-150dpi.pdf",
+      "sourceBytes": 377350,
+      "docx": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\converted-docx-v2\\scan-multipage-150dpi-table-v2.docx",
+      "docxBytes": 13198,
+      "sourcePages": 3,
+      "ocrPages": 3,
+      "geometryPages": 3,
+      "tableCount": 2,
+      "tableRows": 13,
+      "mediaObjects": 0,
+      "imageFallbackPages": 0,
+      "structuredTableRows": 0,
+      "meanWholeWordRecall": 0.978,
+      "numericTokenRecall": 0.9516,
+      "missingNumbers": [
+        "75",
+        "77",
+        "cc0"
+      ],
+      "goldFieldCount": 3,
+      "goldFieldsTokenMatched": 3,
+      "goldFieldsMissing": [],
+      "numericRefinement": [],
+      "descriptionRefinement": [],
+      "warnings": [
+        "Teks dan tabel direkonstruksi menjadi elemen Word yang dapat diedit; halaman PDF tidak ditempel sebagai gambar.",
+        "Rekonstruksi saat ini memakai alur paragraf dan tabel berdasarkan geometri teks. Posisi grafis, ilustrasi, dan dekorasi kompleks belum direkonstruksi secara presisi.",
+        "2 tabel terdeteksi dari kesejajaran kolom dan disusun ulang sebagai tabel asli.",
+        "3 halaman pindai berhasil direkonstruksi dari OCR; periksa ejaan dan susunan kolomnya.",
+        "3 halaman scan direkonstruksi menggunakan posisi kata (bounding box) OCR."
+      ],
+      "elapsedMs": 37313
+    },
+    {
+      "source": "scan-rental-agreement.pdf",
+      "sourceBytes": 394572,
+      "docx": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\converted-docx-v2\\scan-rental-agreement-table-v2.docx",
+      "docxBytes": 12155,
+      "sourcePages": 2,
+      "ocrPages": 2,
+      "geometryPages": 2,
+      "tableCount": 1,
+      "tableRows": 3,
+      "mediaObjects": 0,
+      "imageFallbackPages": 0,
+      "structuredTableRows": 0,
+      "meanWholeWordRecall": 0.9897,
+      "numericTokenRecall": 0.9643,
+      "missingNumbers": [
+        "cc0"
+      ],
+      "goldFieldCount": 20,
+      "goldFieldsTokenMatched": 17,
+      "goldFieldsMissing": [
+        "2026-11-01",
+        "18500",
+        "55000"
+      ],
+      "numericRefinement": [],
+      "descriptionRefinement": [],
+      "warnings": [
+        "Teks dan tabel direkonstruksi menjadi elemen Word yang dapat diedit; halaman PDF tidak ditempel sebagai gambar.",
+        "Rekonstruksi saat ini memakai alur paragraf dan tabel berdasarkan geometri teks. Posisi grafis, ilustrasi, dan dekorasi kompleks belum direkonstruksi secara presisi.",
+        "1 tabel terdeteksi dari kesejajaran kolom dan disusun ulang sebagai tabel asli.",
+        "2 halaman pindai berhasil direkonstruksi dari OCR; periksa ejaan dan susunan kolomnya.",
+        "2 halaman scan direkonstruksi menggunakan posisi kata (bounding box) OCR."
+      ],
+      "elapsedMs": 20610
+    }
+  ]
+}

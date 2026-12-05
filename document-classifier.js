@@ -2,6 +2,15 @@ const path = require('node:path');
 
 const RULES = [
   {
+    type: 'financial_statement',
+    label: 'Financial Statement / Laporan Keuangan',
+    rules: [
+      [/\b(laporan keuangan|financial statements?|laporan posisi keuangan|neraca komparatif)\b/gi, 7],
+      [/\b(laporan laba rugi|laporan operasional|laporan arus kas|laporan realisasi anggaran|laporan perubahan ekuitas)\b/gi, 4],
+      [/\b(total aset|total liabilitas|ekuitas|pendapatan usaha|beban operasional|saldo kas akhir)\b/gi, 2]
+    ]
+  },
+  {
     type: 'bank_statement',
     label: 'Bank Statement / Rekening Koran',
     rules: [
@@ -78,9 +87,9 @@ const RULES = [
     type: 'letter',
     label: 'Letter / Surat',
     rules: [
-      [/\b(perihal|kepada yth|dengan hormat|hormat kami|nomor surat|lampiran)\b/gi, 4],
+      [/\b(perihal|kepada yth|dengan hormat|hormat kami|nomor surat)\b/gi, 4],
       [/\b(dear sir|dear madam|to whom it may concern|sincerely|regards)\b/gi, 3],
-      [/\b(hal:|ref:|from:|kepada:|tanggal surat)\b/gi, 1]
+      [/\b(lampiran|hal:|ref:|from:|kepada:|tanggal surat)\b/gi, 1]
     ]
   },
   {

@@ -1,0 +1,130 @@
+﻿[
+    {
+        "file":  "simple-one-page.pdf",
+        "type":  "plain-text",
+        "url":  "https://fynepdf.com/samples/sample.pdf",
+        "bytes":  13124,
+        "sha256":  "0D9B7355779131E7EED56D28C2527FFA4759E7E283ACC34DF1A57FACDB289B0A",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "multi-page-bookmarks.pdf",
+        "type":  "multi-page-bookmarks",
+        "url":  "https://fynepdf.com/samples/sample-multipage.pdf",
+        "bytes":  33751,
+        "sha256":  "CDE2EE3A7B6863DC6E99ABC40B232826A4766CA8EB30910F4EFCE2559F924068",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "two-column.pdf",
+        "type":  "two-column-reading-order",
+        "url":  "https://fynepdf.com/samples/sample-two-column.pdf",
+        "bytes":  19420,
+        "sha256":  "E8DE0C07DDCF0C55176D742F3EDE362129A68D621C83632BACD138DC5C159B74",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "document-with-images.pdf",
+        "type":  "text-and-images",
+        "url":  "https://fynepdf.com/samples/sample-with-images.pdf",
+        "bytes":  262086,
+        "sha256":  "30C65650B738F24508B8C3969B7B2B8CDD633A2C2D7E7C229527E91C439147D7",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "rotated-pages.pdf",
+        "type":  "rotated-pages",
+        "url":  "https://fynepdf.com/samples/sample-sideways-pages.pdf",
+        "bytes":  20601,
+        "sha256":  "77D33E46A4D1CF3F7F49D9AB58DF6660CB1BD9719D0466AEE844CBB3367DF54D",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "fillable-form.pdf",
+        "type":  "acroform",
+        "url":  "https://fynepdf.com/samples/sample-fillable-form.pdf",
+        "bytes":  19605,
+        "sha256":  "7E88EF1A49464C9978379CFA0771ADBD3A0CD1D24E5842A3CBC570CA51361841",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "invoice-7-lines.pdf",
+        "type":  "ruled-invoice-table",
+        "url":  "https://fynepdf.com/samples/sample-invoice.pdf",
+        "bytes":  13095,
+        "sha256":  "BFBADA88E3B3767474FF46AF3A308C00C524B93EB5C99D75EDF18C49B551D837",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "bank-statement-37-transactions.pdf",
+        "type":  "bank-statement",
+        "url":  "https://fynepdf.com/samples/sample-bank-statement.pdf",
+        "bytes":  17416,
+        "sha256":  "A648BC866ED95A1ABAF677581BB7C2E03B903C2DD5F0913F9BB6D3DDA4D9127E",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "credit-card-statement-38-rows.pdf",
+        "type":  "credit-card-statement",
+        "url":  "https://fynepdf.com/samples/sample-credit-card-statement.pdf",
+        "bytes":  14818,
+        "sha256":  "BEC21FE4D3AE44C7E14EA81636D464AB955DB101E4FF8EE84F9964C348074CAE",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "table-no-gridlines-15-rows.pdf",
+        "type":  "unruled-table",
+        "url":  "https://fynepdf.com/samples/pdf-to-excel/sales-export-no-gridlines.pdf",
+        "bytes":  37632,
+        "sha256":  "44358CEEF96685D69ECD81C9987BB20DD58B4261EF13046C9511EC73EDEB5D88",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "services-agreement-v1.pdf",
+        "type":  "contract",
+        "url":  "https://fynepdf.com/samples/sample-contract-v1.pdf",
+        "bytes":  14712,
+        "sha256":  "E3920A9F1099BC24E0A68C29BAFBB8203DBDD14A7283EFB9A00C7E4645D7AE96",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "services-agreement-v2.pdf",
+        "type":  "contract-revision",
+        "url":  "https://fynepdf.com/samples/sample-contract-v2.pdf",
+        "bytes":  14627,
+        "sha256":  "3FC52B5B506CA22E76F8987F861DB11FCDB0EE52CD6815D2B93AD381EFF7464F",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "residential-lease.pdf",
+        "type":  "lease-agreement",
+        "url":  "https://fynepdf.com/samples/sample-lease.pdf",
+        "bytes":  16008,
+        "sha256":  "BB7E5182D734BE63B0F6DAD4AF8A81A237038C1765884D2DACDDF529C77132F7",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "vendor-quote-a.pdf",
+        "type":  "vendor-quotation",
+        "url":  "https://fynepdf.com/samples/sample-quote-a.pdf",
+        "bytes":  13895,
+        "sha256":  "140B92BF7125F31539AD47655B16A9AF4DB4598920D506EAE590DB72B0D1404D",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "vendor-quote-b.pdf",
+        "type":  "vendor-quotation-comparison",
+        "url":  "https://fynepdf.com/samples/sample-quote-b.pdf",
+        "bytes":  14166,
+        "sha256":  "DD62E8E74758AE25FC195FB3A4D4F4CE36682BF6F99377B7DA62BCDC6F39FAFB",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "designed-essay.pdf",
+        "type":  "designed-document",
+        "url":  "https://fynepdf.com/samples/fynepdf-sample.pdf",
+        "bytes":  446799,
+        "sha256":  "3673D16F50BE9F271A06D4904AD4CFDB4D6A92CC75D71DDEFA73E1D7D74674F3",
+        "status":  "downloaded"
+    }
+]

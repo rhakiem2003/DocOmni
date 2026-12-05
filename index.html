@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DocOmni — Astryx Enterprise Document Intelligence</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Lucide Icons -->
@@ -74,7 +75,7 @@
         <section id="tab-convert" class="space-y-8" role="tabpanel">
             <div class="max-w-2xl space-y-2">
                 <h1 class="text-3xl font-bold tracking-tight text-white">Universal Format Conversion</h1>
-                <p class="text-sm text-slate-400">Konversi dokumen dengan dua pendekatan: pertahankan tampilan sumber atau rekonstruksi teks dan tabel agar dapat diedit.</p>
+                <p class="text-sm text-slate-400">Konversi dokumen dengan rekonstruksi struktur, teks, dan tabel agar hasil Word tetap dapat diedit.</p>
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -134,10 +135,10 @@
                             <div class="space-y-3 rounded-2xl border border-slate-800 bg-slate-950/50 p-4">
     <label for="conversion-mode" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider">Mode Konversi</label>
     <select id="conversion-mode" onchange="updateConversionModeHint()" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none">
-        <option value="preserve" selected>Pertahankan layout asli (tabel & heading editable)</option>
-        <option value="editable">Rekonstruksi konten (Editable)</option>
+        <option value="preserve" selected>Rekonstruksi tata letak (Word editable)</option>
+        <option value="editable">Ekstrak konten (teks & tabel)</option>
     </select>
-    <p id="conversion-mode-hint" class="text-[11px] text-slate-400 leading-relaxed">PDF/gambar menjadi halaman utuh pada Word atau slide. Tampilan dipertahankan, tetapi teks di dalam halaman tidak bisa diedit per kata.</p>
+    <p id="conversion-mode-hint" class="text-[11px] text-slate-400 leading-relaxed">PDF diproses menjadi paragraf, heading, dan tabel Word yang dapat diedit. Posisi grafis dan dekorasi kompleks belum tentu sama persis.</p>
 </div>
                         </div>
 
@@ -699,12 +700,14 @@
                 hint.textContent = 'Format sumber dan tujuan sama. DocOmni akan menyalin berkas asli tanpa membangun ulang layout atau konten.';
             } else if (selectedFormat === 'xlsx') {
                 hint.textContent = 'Excel dibuat dari tabel dan dataset yang terdeteksi. Ini konversi data terstruktur, bukan salinan visual halaman.';
+            } else if (mode === 'preserve' && extension === '.pdf') {
+                hint.textContent = 'Teks PDF dan hasil OCR scan direkonstruksi menjadi paragraf, heading, dan tabel Word yang dapat diedit. Jika satu halaman gagal direkonstruksi, proses dihentikan—halaman tidak ditempel sebagai gambar. Grafik, header/footer, dan posisi kompleks belum seluruhnya direplikasi.';
             } else if (mode === 'preserve' && visualSource) {
-                hint.textContent = 'Layout PDF/gambar direkonstruksi menjadi dokumen yang dapat diedit: judul, paragraf, dan tabel nyata disusun ulang dari posisi teks sumber — bukan tempelan gambar halaman. Halaman hasil pindai otomatis di-OCR lebih dulu.';
+                hint.textContent = 'File gambar sumber dipertahankan sebagai objek gambar asli. Teks di dalamnya tidak dikonversi menjadi teks Word pada mode ini.';
             } else if (mode === 'preserve') {
-                hint.textContent = 'Layout sumber ini direkonstruksi sebagai teks/tabel editable (DOCX/PPTX). Untuk format tujuan PDF, gunakan Editable Content atau pilih format yang sama untuk salinan persis.';
+                hint.textContent = 'Konten dokumen disusun ulang menjadi elemen yang dapat diedit. Hasil tata letak dapat berbeda dari tampilan sumber.';
             } else {
-                hint.textContent = 'Teks dan tabel direkonstruksi agar dapat diedit. Posisi, font, gambar, header/footer, rumus dan layout kompleks dapat berubah.';
+                hint.textContent = 'Teks diekstrak menjadi paragraf dan tabel yang dapat diedit tanpa mempertahankan posisi visual sumber.';
             }
         }
         function selectTargetFormat(format) {
@@ -790,12 +793,27 @@
                 if (fileReady) {
                     const sizeKb = (currentDownload.sizeBytes / 1024).toFixed(1);
                     const mode = (sourceInfo && sourceInfo.conversionMode) || '';
-                    const modeLabel = mode === 'preserve-layout' ? 'Layout dipertahankan sebagai dokumen editable (teks, heading & tabel nyata)'
+                    const fallbackPages = Number(currentDownload.imageFallbackPageCount || 0);
+                    const ocrPages = Number(currentDownload.ocrPageCount || 0);
+                    const geometryPages = Number(currentDownload.ocrGeometryPageCount || 0);
+                    const textFallbackPages = Number(currentDownload.ocrTextFallbackPageCount || 0);
+                    const ocrWordCount = Number(currentDownload.ocrWordCount || 0);
+                    const modeLabel = mode === 'preserve-layout'
+                        ? (currentDownload.layoutMethod === 'full-page-image'
+                            ? 'Tampilan visual halaman asli dipertahankan; teks tidak editable'
+                            : (fallbackPages > 0
+                                ? 'Rekonstruksi parsial; ' + fallbackPages + ' halaman masih berupa gambar'
+                                : 'Teks, heading & tabel editable; layout direkonstruksi'))
                         : mode === 'copy-original' ? 'Berkas asli disalin tanpa perubahan'
                         : mode === 'document-workbook' ? 'Seluruh dokumen disusun dalam satu sheet Excel'
                         : 'Konten teks disusun ulang agar dapat diedit';
+                    const ocrLabel = mode === 'preserve-layout'
+                        ? (ocrPages > 0 ? ' · OCR ' + ocrPages + ' halaman scan' : '') +
+                          (geometryPages > 0 && ocrWordCount > 0 ? ' · ' + ocrWordCount.toLocaleString('id-ID') + ' kata dipetakan berdasarkan posisi' : '') +
+                          (textFallbackPages > 0 ? ' · ' + textFallbackPages + ' halaman memakai susunan teks OCR' : '')
+                        : '';
                     document.getElementById('file-ready-title').textContent = 'Berkas .' + currentDownload.filename.split('.').pop() + ' siap diunduh';
-                    document.getElementById('file-ready-detail').textContent = currentDownload.filename + ' · ' + sizeKb + ' KB · ' + modeLabel;
+                    document.getElementById('file-ready-detail').textContent = currentDownload.filename + ' · ' + sizeKb + ' KB · ' + modeLabel + ocrLabel;
                 }
             }
             if (copyButton) copyButton.classList.toggle('hidden', fileReady);
@@ -840,8 +858,25 @@
                     : '';
                 if (fileReady) {
                     meta.textContent = 'Berkas ' + currentDownload.filename + ' siap diunduh' + pages;
+                    if (sourceInfo && sourceInfo.conversionMode === 'preserve-layout') {
+                        const fallbackPages = Number(currentDownload.imageFallbackPageCount || 0);
+                        const ocrPages = Number(currentDownload.ocrPageCount || 0);
+                        const geometryPages = Number(currentDownload.ocrGeometryPageCount || 0);
+                        const textFallbackPages = Number(currentDownload.ocrTextFallbackPageCount || 0);
+                        const ocrWordCount = Number(currentDownload.ocrWordCount || 0);
+                        meta.textContent += currentDownload.layoutMethod === 'full-page-image'
+                            ? ' ? tampilan halaman sumber dipertahankan sebagai gambar; teks tidak editable'
+                            : (fallbackPages > 0
+                                ? ' ? rekonstruksi parsial: ' + fallbackPages + ' halaman masih berupa gambar'
+                                : ' ? teks/tabel direkonstruksi menjadi konten editable');
+                        if (ocrPages > 0) meta.textContent += ' · ' + ocrPages + ' halaman scan berhasil di-OCR';
+                        if (geometryPages > 0 && ocrWordCount > 0) meta.textContent += ' · ' + ocrWordCount.toLocaleString('id-ID') + ' kata dipetakan berdasarkan posisi';
+                        if (textFallbackPages > 0) meta.textContent += ' · ' + textFallbackPages + ' halaman memakai susunan baris OCR';
+                    }
                 } else if (sourceInfo && sourceInfo.conversionMode === 'preserve-layout') {
-                    meta.textContent = 'Layout dipertahankan' + pages + ' · konten direkonstruksi sebagai teks & tabel yang dapat diedit, bukan gambar halaman';
+                    meta.textContent = currentDownload.layoutMethod === 'full-page-image'
+                        ? 'Tampilan visual asli dipertahankan' + pages + ' ? teks tidak editable per elemen.'
+                        : 'Layout direkonstruksi' + pages + ' ? teks & tabel editable';
                 } else if (sourceInfo && sourceInfo.conversionMode === 'copy-original') {
                     meta.textContent = 'Berkas asli disalin tanpa perubahan layout atau konten.';
                 } else if (sourceInfo && sourceInfo.conversionMode === 'structured-data') {

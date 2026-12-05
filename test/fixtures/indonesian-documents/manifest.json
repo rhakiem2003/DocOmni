@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-05T01:47:26.660Z",
+  "fixtureNature": "synthetic-indonesian-document-benchmark",
+  "privacy": "All names, account references, companies and values are synthetic test data.",
+  "cases": [
+    {
+      "fixture": "surat-dinas-id.pdf",
+      "category": "surat_dinas",
+      "expectedType": "letter",
+      "expectedAnchors": [
+        "SURAT EDARAN",
+        "012/SE/OPS/XI/2026",
+        "Perihal",
+        "Dengan hormat",
+        "Tembusan"
+      ]
+    },
+    {
+      "fixture": "formulir-administrasi-id.pdf",
+      "category": "formulir",
+      "expectedType": "form",
+      "expectedAnchors": [
+        "FORMULIR PERMOHONAN ADMINISTRASI",
+        "DATA PEMOHON",
+        "JENIS PERMOHONAN",
+        "DOKUMEN PENDUKUNG",
+        "PERNYATAAN PEMOHON"
+      ]
+    },
+    {
+      "fixture": "makalah-id.pdf",
+      "category": "makalah",
+      "expectedType": "academic_paper",
+      "expectedAnchors": [
+        "PENGELOLAAN ARSIP DIGITAL",
+        "ABSTRAK",
+        "Kata kunci",
+        "METODE PENELITIAN",
+        "HASIL DAN PEMBAHASAN",
+        "DAFTAR PUSTAKA"
+      ]
+    },
+    {
+      "fixture": "laporan-keuangan-id.pdf",
+      "category": "laporan_keuangan",
+      "expectedType": "financial_statement",
+      "expectedAnchors": [
+        "LAPORAN KEUANGAN INTERNAL",
+        "NERACA",
+        "TOTAL ASET",
+        "TOTAL LIABILITAS DAN EKUITAS",
+        "LAPORAN OPERASIONAL",
+        "LAPORAN ARUS KAS"
+      ]
+    },
+    {
+      "fixture": "rekening-koran-id.pdf",
+      "category": "rekening_koran",
+      "expectedType": "bank_statement",
+      "expectedAnchors": [
+        "REKENING KORAN",
+        "SALDO AWAL",
+        "TANGGAL",
+        "DEBIT",
+        "KREDIT",
+        "SALDO AKHIR"
+      ]
+    },
+    {
+      "fixture": "faktur-invoice-id.pdf",
+      "category": "invoice",
+      "expectedType": "invoice",
+      "expectedAnchors": [
+        "INVOICE SIMULASI",
+        "INV-2026-017",
+        "PT CONTOH NIAGA",
+        "PPN",
+        "TOTAL TAGIHAN"
+      ]
+    },
+    {
+      "fixture": "surat-jalan-id.pdf",
+      "category": "surat_jalan",
+      "expectedType": "delivery_note",
+      "expectedAnchors": [
+        "SURAT JALAN BARANG",
+        "SJ-2026-0087",
+        "PENGIRIM",
+        "PENERIMA",
+        "Total koli"
+      ]
+    },
+    {
+      "fixture": "formulir-administrasi-scan.pdf",
+      "category": "formulir_scan",
+      "expectedType": "form",
+      "scan": true,
+      "ocrPsm": 4,
+      "expectedAnchors": [
+        "FORMULIR PERMOHONAN ADMINISTRASI",
+        "DATA PEMOHON",
+        "JENIS PERMOHONAN",
+        "PERNYATAAN PEMOHON"
+      ]
+    },
+    {
+      "fixture": "rekening-koran-scan.pdf",
+      "category": "rekening_koran_scan",
+      "expectedType": "bank_statement",
+      "scan": true,
+      "ocrPsm": 11,
+      "expectedAnchors": [
+        "REKENING KORAN",
+        "SALDO AWAL",
+        "SALDO AKHIR",
+        "BANK CONTOH"
+      ]
+    },
+    {
+      "fixture": "surat-jalan-scan.pdf",
+      "category": "surat_jalan_scan",
+      "expectedType": "delivery_note",
+      "scan": true,
+      "ocrPsm": 4,
+      "expectedAnchors": [
+        "SURAT JALAN BARANG",
+        "SJ-2026-0087",
+        "PENGIRIM",
+        "PENERIMA"
+      ]
+    }
+  ]
+}\n

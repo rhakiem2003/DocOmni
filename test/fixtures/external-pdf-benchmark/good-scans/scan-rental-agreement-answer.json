@@ -1,0 +1,137 @@
+{
+  "_note": "Answer key written by scripts/make-sample-files.py, the script that drew the file: every value below is one it printed. Do not edit by hand.",
+  "sample": "sample-rental-agreement-scan",
+  "page": "/sample-files/sample-rental-agreement-scan",
+  "files": [
+    "sample-rental-agreement-scan.pdf",
+    "sample-rental-agreement-page-1.jpg"
+  ],
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "fictional": true,
+  "document": "rental agreement",
+  "language": "English",
+  "currency": "INR",
+  "fields": {
+    "made_at": "Sampleton",
+    "made_on": "2026-09-25",
+    "licensor": {
+      "name": "Sam Specimen",
+      "address": "7 Example Avenue, Sampleton 000 000"
+    },
+    "licensee": {
+      "name": "Alex Example",
+      "address": "19 Testing Street, Sampleton 000 000"
+    },
+    "premises": "Flat 4B, Specimen Residency, 12 Example Road, Sampleton 000 000",
+    "term_months": 11,
+    "start_date": "2026-11-01",
+    "end_date": "2027-09-30",
+    "monthly_fee": 18500,
+    "fee_due_day_of_month": 5,
+    "security_deposit": 55000,
+    "deposit_returned_within_days": 15,
+    "notice_months": 1,
+    "lock_in_months": 3,
+    "inspection_notice_hours": 24,
+    "renewal_max_increase_percent": 5,
+    "signed_on": "2026-09-25",
+    "witness": "Jo Sample, Sampleton (fictional)"
+  },
+  "tables": [
+    {
+      "page": 2,
+      "heading": "SCHEDULE OF FITTINGS",
+      "columns": [
+        "Item",
+        "Number"
+      ],
+      "rows": [
+        [
+          "Ceiling fans",
+          "3"
+        ],
+        [
+          "Tube lights",
+          "6"
+        ],
+        [
+          "Geyser",
+          "1"
+        ],
+        [
+          "Wardrobes",
+          "2"
+        ],
+        [
+          "Kitchen chimney",
+          "1"
+        ]
+      ]
+    }
+  ],
+  "notes": [
+    "Each page was drawn, then scanned: rendered at 150 dpi in colour, turned 1.2° anticlockwise, 0.6° clockwise, given grain and dust, and saved with no text layer. The values and the transcript are what was drawn before it was scanned. Page 1 also has a coffee ring and a fold."
+  ],
+  "transcript": {
+    "rule": "Every line of text on each page, in the order the script drew it: a block at a time, top to bottom, a right-hand column after the left. Strings drawn one after another on the same baseline (the cells of a table row, a label and its value) are one line, joined by a space. Wrapped paragraphs keep the page's line breaks.",
+    "pages": [
+      {
+        "page": 1,
+        "lines": [
+          "RENTAL AGREEMENT",
+          "(leave and licence for residential use - a fictional specimen)",
+          "This agreement is made at Sampleton on the 25th day of September 2026 between:",
+          "Licensor: Sam Specimen, 7 Example Avenue, Sampleton 000 000",
+          "Licensee: Alex Example, 19 Testing Street, Sampleton 000 000",
+          "1. PREMISES",
+          "Flat 4B, Specimen Residency, 12 Example Road, Sampleton 000 000, a",
+          "two-bedroom flat with one covered parking space, together with the fittings listed",
+          "in the Schedule.",
+          "2. TERM",
+          "The licence is for eleven (11) months, beginning on 1 November 2026 and ending",
+          "on 30 September 2027, unless ended earlier under clause 7.",
+          "3. LICENCE FEE",
+          "The monthly licence fee is ₹18,500 (eighteen thousand five hundred rupees),",
+          "payable in advance on or before the 5th day of each month by bank transfer.",
+          "4. SECURITY DEPOSIT",
+          "The Licensee has paid an interest-free security deposit of ₹55,000, to be returned",
+          "within 15 days of the Licensee handing back the keys, less any amount due for",
+          "damage.",
+          "5. MAINTENANCE",
+          "The Licensee shall pay the society maintenance charge and the electricity and",
+          "water bills for the period of the licence. Major repairs remain the Licensor's",
+          "responsibility.",
+          "SPECIMEN - fictional document made by filedone.ai for testing. Free to use (CC0 1.0). Page 1 of 2"
+        ]
+      },
+      {
+        "page": 2,
+        "lines": [
+          "6. USE",
+          "The premises shall be used for residence only. The Licensee shall not sub-let them",
+          "or keep anything unsafe or unlawful in them.",
+          "7. NOTICE",
+          "Either party may end this agreement by giving one (1) month's notice in writing.",
+          "The first three months are a lock-in period during which neither party may end it.",
+          "8. ACCESS",
+          "The Licensor may inspect the premises on giving 24 hours' notice, at a reasonable",
+          "time of day.",
+          "9. RENEWAL",
+          "The agreement may be renewed by mutual consent, with the licence fee increased",
+          "by not more than five per cent.",
+          "SCHEDULE OF FITTINGS",
+          "Item Number",
+          "Ceiling fans 3",
+          "Tube lights 6",
+          "Geyser 1",
+          "Wardrobes 2",
+          "Kitchen chimney 1",
+          "Signed by the Licensor: Signed by the Licensee:",
+          "Sam Specimen   Date: 25/09/2026 Alex Example   Date: 25/09/2026",
+          "Witness: Jo Sample, Sampleton (fictional)",
+          "SPECIMEN - fictional document made by filedone.ai for testing. Free to use (CC0 1.0). Page 2 of 2"
+        ]
+      }
+    ]
+  }
+}

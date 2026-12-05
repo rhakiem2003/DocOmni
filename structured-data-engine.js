@@ -549,18 +549,20 @@ async function extractStructuredData(input, fileName, options = {}) {
     rawOcrText = ocr.rawText;
     warnings.push(...ocr.warnings);
     receiptAnalysis = analyzeReceipt(ocr.text);
-    // PaddleOCR detections are text-line boxes; Tesseract TSV provides word-level boxes.
-    // Prefer word geometry for column reconstruction, and keep Paddle detections as fallback evidence.
-    const retailSpatialTokens = parseOcrTsvTokens(ocr.tsv);
+    // Paddle returns text-line boxes whose expanded word positions are approximate.
+    // Use Tesseract word boxes from the full-frame CLAHE candidate for all four numeric
+    // columns; retain Paddle boxes only as independent header evidence/fallback.
+    const retailSpatialTokens = parseOcrTsvTokens(ocr.spatialTsv || ocr.tsv);
     const paddleHeaderEvidence = ocr.paddleLines || ocr.preprocessing?.paddleLines || [];
-    // Paddle boxes are full-image geometry. Tesseract TSV can belong to a cropped or warped candidate.
-    const usePaddleGeometry = ocr.preprocessing?.engineUsed === 'PaddleOCR PP-OCRv6' && paddleHeaderEvidence.length > 0;
-    const retailGeometry = usePaddleGeometry ? paddleHeaderEvidence : retailSpatialTokens;
-    retailReceiptAnalysis = parseRetailReceipt(ocr.text, retailGeometry.length >= 8
-      ? retailGeometry : paddleHeaderEvidence, paddleHeaderEvidence);
+    const retailGeometry = retailSpatialTokens.length >= 8 ? retailSpatialTokens : paddleHeaderEvidence;
+    retailReceiptAnalysis = parseRetailReceipt(ocr.text,
+      retailGeometry.length >= 8 ? retailGeometry : paddleHeaderEvidence,
+      paddleHeaderEvidence);
     if (retailReceiptAnalysis) {
-      retailReceiptAnalysis.spatialEvidence = usePaddleGeometry ? 'paddle-full-image-boxes' : (retailSpatialTokens.length >= 8 ? 'tesseract-word-boxes' : 'paddle-text-line-boxes');
-      retailReceiptAnalysis.paddleEvidenceCount = (ocr.paddleLines || ocr.preprocessing?.paddleLines || []).length;
+      retailReceiptAnalysis.spatialEvidence = retailSpatialTokens.length >= 8
+        ? 'tesseract-full-frame-word-boxes' : 'paddle-text-line-boxes';
+      retailReceiptAnalysis.spatialTsvVariant = ocr.spatialTsvVariant || null;
+      retailReceiptAnalysis.paddleEvidenceCount = paddleHeaderEvidence.length;
     }
     const receiptId = 'R-' + crypto.createHash('sha256').update(buffer).digest('hex').slice(0, 12).toUpperCase();
     const retailTable = toRetailTable(retailReceiptAnalysis, { receiptId, ocrConfidence: ocr.confidence });
@@ -568,19 +570,30 @@ async function extractStructuredData(input, fileName, options = {}) {
     const retailTables = [retailTable, retailSummaryTable].filter(Boolean);
     const receiptTables = detectReceiptTables(ocr.text);
     const genericItems = receiptTables.find(table => table.name === 'Receipt Items');
-    const genericReceiptDataset = !retailTable && genericItems
+    const retailSpatialAttempted = Boolean(retailReceiptAnalysis?.detected &&
+      String(retailReceiptAnalysis.method || '').startsWith('retail-spatial-') &&
+      retailReceiptAnalysis.method !== 'retail-spatial-no-header-row');
+    // If a printed retail table was detected but its spatial columns are unresolved,
+    // never replace it with a generic "last number on line" dataset. That fallback
+    // destroys qty/unit-price/discount separation and can look deceptively complete.
+    const genericReceiptDataset = !retailTable && !retailSpatialAttempted && genericItems
       ? toGenericReceiptItemDataset(genericItems, ocr.text, { receiptId, receiptAnalysis, ocrConfidence: ocr.confidence }) : null;
+    const fallbackReceiptTables = retailSpatialAttempted
+      ? receiptTables.filter(table => table.name !== 'Receipt Items') : receiptTables;
     if (genericReceiptDataset) {
       warnings.push('Baris item hasil OCR merupakan kandidat dataset; nama barang atau angka yang ambigu harus ditinjau dan tidak dikoreksi otomatis.');
     }
+    if (retailSpatialAttempted && !retailTable) {
+      warnings.push('Struktur struk terdeteksi tetapi kolom item belum dapat dipetakan dengan yakin. Dataset generik tidak dibuat agar QTY, harga satuan, diskon, dan total tidak tertukar; periksa teks OCR mentah.');
+    }
     tables = retailTable ? retailTables
       : genericReceiptDataset
-        ? [genericReceiptDataset, ...receiptTables.filter(table => table.name !== 'Receipt Items')]
+        ? [genericReceiptDataset, ...fallbackReceiptTables.filter(table => table.name !== 'Receipt Items')]
         : retailSummaryTable ? [retailSummaryTable]
-          : (receiptTables.length ? receiptTables : detectOcrTables(ocr.tsv));
+          : (fallbackReceiptTables.length ? fallbackReceiptTables : detectOcrTables(ocr.spatialTsv || ocr.tsv));
     extractionMethod = retailTable ? 'ocr-retail-item-dataset'
       : genericReceiptDataset ? 'ocr-receipt-item-dataset'
-        : (retailSummaryTable ? 'ocr-retail-summary' : (receiptTables.length ? 'ocr-receipt-line-patterns' : 'shared-preprocessed-ocr'));
+        : (retailSummaryTable ? 'ocr-retail-summary' : (fallbackReceiptTables.length ? 'ocr-receipt-line-patterns' : 'shared-preprocessed-ocr'));
     if (retailReceiptAnalysis?.warnings?.length) warnings.push(...retailReceiptAnalysis.warnings);
     if (ocrMode === 'fast' && (ocr.confidence < 75 || !retailReceiptAnalysis)) {
       warnings.push('Mode OCR cepat tidak menjalankan PaddleOCR. Struktur atau kualitas bacaan belum cukup kuat; aktifkan Mode OCR mendalam untuk pembacaan lanjutan sebelum memakai data ini.');

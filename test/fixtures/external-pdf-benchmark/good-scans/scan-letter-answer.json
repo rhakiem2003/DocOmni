@@ -1,0 +1,74 @@
+{
+  "_note": "Answer key written by scripts/make-sample-files.py, the script that drew the file: every value below is one it printed. Do not edit by hand.",
+  "sample": "sample-scanned-letter",
+  "page": "/sample-files/sample-scanned-letter",
+  "files": [
+    "sample-scanned-letter.pdf",
+    "sample-scanned-letter.jpg"
+  ],
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "fictional": true,
+  "document": "letter",
+  "language": "English",
+  "currency": "INR",
+  "fields": {
+    "sender": "Brightwater Housing Society",
+    "sender_address": "4 Specimen Road, Sampleton 000 000",
+    "sender_email": "office@brightwater.example",
+    "reference": "BHS/MC/2026/118",
+    "date": "2026-09-21",
+    "recipient": [
+      "Alex Example",
+      "Flat 12, Tower B",
+      "Brightwater Housing Society",
+      "Sampleton 000 000"
+    ],
+    "subject": "Revised monthly maintenance charge",
+    "meeting_date": "2026-09-14",
+    "monthly_charge_old": 2200,
+    "monthly_charge_new": 2450,
+    "new_charge_from": "2026-11-01",
+    "payment_due_day_of_month": 10,
+    "late_fee": 50,
+    "signed_by": "Sam Specimen",
+    "signer_role": "Honorary Secretary (fictional)"
+  },
+  "notes": [
+    "The letter was drawn, then scanned: rendered at 150 dpi in colour, turned 0.8° clockwise, given grain and dust, and saved with no text layer. The values and the transcript are what was drawn before it was scanned."
+  ],
+  "transcript": {
+    "rule": "Every line of text on each page, in the order the script drew it: a block at a time, top to bottom, a right-hand column after the left. Strings drawn one after another on the same baseline (the cells of a table row, a label and its value) are one line, joined by a space. Wrapped paragraphs keep the page's line breaks.",
+    "pages": [
+      {
+        "page": 1,
+        "lines": [
+          "Brightwater Housing Society",
+          "A fictional society  |  4 Specimen Road, Sampleton 000 000  |  office@brightwater.example",
+          "Ref: BHS/MC/2026/118",
+          "Date: 21 September 2026",
+          "Alex Example",
+          "Flat 12, Tower B",
+          "Brightwater Housing Society",
+          "Sampleton 000 000",
+          "Subject: Revised monthly maintenance charge",
+          "Dear Alex Example,",
+          "At the annual general meeting held on 14 September 2026, members approved the",
+          "budget for the coming year. The monthly maintenance charge for a two-bedroom flat",
+          "will be ₹2,450 from 1 November 2026, in place of the present ₹2,200.",
+          "The increase pays for the repainting of Towers A and B, a second security guard at",
+          "night and the renewal of the lift service contract. A copy of the approved budget is",
+          "available at the society office from 10:00 to 13:00 on weekdays.",
+          "Please make the payment by the 10th of each month. Payments received after that",
+          "date carry a late fee of ₹50. If you pay by standing instruction, the amount will be",
+          "updated for you and you need do nothing.",
+          "If you have any questions about this letter, please write to the office quoting the",
+          "reference above.",
+          "Yours faithfully,",
+          "Sam Specimen",
+          "Honorary Secretary (fictional)",
+          "SPECIMEN - fictional document made by filedone.ai for testing. Free to use (CC0 1.0). Page 1 of 1"
+        ]
+      }
+    ]
+  }
+}

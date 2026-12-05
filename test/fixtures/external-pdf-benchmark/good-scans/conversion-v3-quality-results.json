@@ -1,0 +1,365 @@
+{
+  "generatedAt": "2026-12-05T00:17:01.064Z",
+  "count": 5,
+  "totalSourcePages": 8,
+  "totalOcrPages": 8,
+  "allSucceeded": true,
+  "meanWholeWordRecall": 0.9813,
+  "meanNumericTokenRecall": 0.9493,
+  "fullPageImageFallbackPages": 0,
+  "signatureImageObjects": 2,
+  "results": [
+    {
+      "source": "scan-clean-200dpi.pdf",
+      "sourcePages": 1,
+      "ocrPages": 1,
+      "ocrGeometryPages": 1,
+      "docx": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\converted-docx-v3\\scan-clean-200dpi-table-v3.docx",
+      "docxBytes": 11235,
+      "tableCount": 1,
+      "tableRows": 5,
+      "mediaFiles": 0,
+      "drawings": 0,
+      "imageFallbackPages": 0,
+      "structuredTableRows": 0,
+      "unruledListRows": 0,
+      "signatureImageObjects": 0,
+      "unruledListDiagnostics": [],
+      "meanWholeWordRecall": 0.9919,
+      "numericTokenRecall": 0.9286,
+      "missingNumbers": [
+        "cc0"
+      ],
+      "fieldCount": 6,
+      "fieldTokenMatched": 5,
+      "elapsedMs": 11811,
+      "warnings": [
+        "Teks dan tabel direkonstruksi menjadi elemen Word yang dapat diedit; halaman PDF tidak ditempel sebagai gambar.",
+        "Rekonstruksi saat ini memakai alur paragraf dan tabel berdasarkan geometri teks. Posisi grafis, ilustrasi, dan dekorasi kompleks belum direkonstruksi secara presisi.",
+        "1 tabel terdeteksi dari kesejajaran kolom dan disusun ulang sebagai tabel asli.",
+        "1 halaman pindai berhasil direkonstruksi dari OCR; periksa ejaan dan susunan kolomnya.",
+        "1 halaman scan direkonstruksi menggunakan posisi kata (bounding box) OCR."
+      ]
+    },
+    {
+      "source": "scan-clean-invoice-200dpi.pdf",
+      "sourcePages": 1,
+      "ocrPages": 1,
+      "ocrGeometryPages": 1,
+      "docx": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\converted-docx-v3\\scan-clean-invoice-200dpi-table-v3.docx",
+      "docxBytes": 11245,
+      "tableCount": 1,
+      "tableRows": 7,
+      "mediaFiles": 0,
+      "drawings": 0,
+      "imageFallbackPages": 0,
+      "structuredTableRows": 6,
+      "unruledListRows": 0,
+      "signatureImageObjects": 0,
+      "unruledListDiagnostics": [],
+      "meanWholeWordRecall": 0.9853,
+      "numericTokenRecall": 0.9574,
+      "missingNumbers": [
+        "0001",
+        "cc0"
+      ],
+      "fieldCount": 17,
+      "fieldTokenMatched": 15,
+      "elapsedMs": 14086,
+      "warnings": [
+        "Teks dan tabel direkonstruksi menjadi elemen Word yang dapat diedit; halaman PDF tidak ditempel sebagai gambar.",
+        "Rekonstruksi saat ini memakai alur paragraf dan tabel berdasarkan geometri teks. Posisi grafis, ilustrasi, dan dekorasi kompleks belum direkonstruksi secara presisi.",
+        "1 tabel terdeteksi dari kesejajaran kolom dan disusun ulang sebagai tabel asli.",
+        "1 halaman pindai berhasil direkonstruksi dari OCR; periksa ejaan dan susunan kolomnya.",
+        "1 halaman scan direkonstruksi menggunakan posisi kata (bounding box) OCR.",
+        "6 baris tabel hasil scan dibangun dari header dan koordinat OCR; periksa sel yang masih ditandai perlu tinjauan."
+      ]
+    },
+    {
+      "source": "scan-letter.pdf",
+      "sourcePages": 1,
+      "ocrPages": 1,
+      "ocrGeometryPages": 1,
+      "docx": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\converted-docx-v3\\scan-letter-table-v3.docx",
+      "docxBytes": 10930,
+      "tableCount": 0,
+      "tableRows": 0,
+      "mediaFiles": 0,
+      "drawings": 0,
+      "imageFallbackPages": 0,
+      "structuredTableRows": 0,
+      "unruledListRows": 0,
+      "signatureImageObjects": 0,
+      "unruledListDiagnostics": [],
+      "meanWholeWordRecall": 0.9615,
+      "numericTokenRecall": 0.9444,
+      "missingNumbers": [
+        "cc0"
+      ],
+      "fieldCount": 18,
+      "fieldTokenMatched": 12,
+      "elapsedMs": 11677,
+      "warnings": [
+        "Teks dan tabel direkonstruksi menjadi elemen Word yang dapat diedit; halaman PDF tidak ditempel sebagai gambar.",
+        "Rekonstruksi saat ini memakai alur paragraf dan tabel berdasarkan geometri teks. Posisi grafis, ilustrasi, dan dekorasi kompleks belum direkonstruksi secara presisi.",
+        "1 halaman pindai berhasil direkonstruksi dari OCR; periksa ejaan dan susunan kolomnya.",
+        "1 halaman scan direkonstruksi menggunakan posisi kata (bounding box) OCR."
+      ]
+    },
+    {
+      "source": "scan-multipage-150dpi.pdf",
+      "sourcePages": 3,
+      "ocrPages": 3,
+      "ocrGeometryPages": 3,
+      "docx": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\converted-docx-v3\\scan-multipage-150dpi-table-v3.docx",
+      "docxBytes": 13182,
+      "tableCount": 2,
+      "tableRows": 13,
+      "mediaFiles": 0,
+      "drawings": 0,
+      "imageFallbackPages": 0,
+      "structuredTableRows": 0,
+      "unruledListRows": 0,
+      "signatureImageObjects": 0,
+      "unruledListDiagnostics": [],
+      "meanWholeWordRecall": 0.978,
+      "numericTokenRecall": 0.9516,
+      "missingNumbers": [
+        "75",
+        "77",
+        "cc0"
+      ],
+      "fieldCount": 3,
+      "fieldTokenMatched": 3,
+      "elapsedMs": 28458,
+      "warnings": [
+        "Teks dan tabel direkonstruksi menjadi elemen Word yang dapat diedit; halaman PDF tidak ditempel sebagai gambar.",
+        "Rekonstruksi saat ini memakai alur paragraf dan tabel berdasarkan geometri teks. Posisi grafis, ilustrasi, dan dekorasi kompleks belum direkonstruksi secara presisi.",
+        "2 tabel terdeteksi dari kesejajaran kolom dan disusun ulang sebagai tabel asli.",
+        "3 halaman pindai berhasil direkonstruksi dari OCR; periksa ejaan dan susunan kolomnya.",
+        "3 halaman scan direkonstruksi menggunakan posisi kata (bounding box) OCR."
+      ]
+    },
+    {
+      "source": "scan-rental-agreement.pdf",
+      "sourcePages": 2,
+      "ocrPages": 2,
+      "ocrGeometryPages": 2,
+      "docx": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\converted-docx-v3\\scan-rental-agreement-table-v3.docx",
+      "docxBytes": 56986,
+      "tableCount": 2,
+      "tableRows": 9,
+      "mediaFiles": 2,
+      "drawings": 2,
+      "imageFallbackPages": 0,
+      "structuredTableRows": 5,
+      "unruledListRows": 5,
+      "signatureImageObjects": 2,
+      "unruledListDiagnostics": [
+        {
+          "pageNumber": 2,
+          "acceptedCount": 5,
+          "reviewRequiredCount": 0,
+          "rows": [
+            {
+              "rowIndex": 1,
+              "description": "Ceiling fans",
+              "number": "3",
+              "accepted": true,
+              "source": "center",
+              "evidenceCount": 2,
+              "confidence": 96,
+              "reviewRequired": false,
+              "candidates": {
+                "center": [
+                  {
+                    "value": "3",
+                    "confidence": 96,
+                    "shift": 0
+                  },
+                  {
+                    "value": "3",
+                    "confidence": 96,
+                    "shift": 0
+                  }
+                ],
+                "fallback": [
+                  {
+                    "value": "2",
+                    "confidence": 45,
+                    "shift": -3
+                  },
+                  {
+                    "value": "2",
+                    "confidence": 39,
+                    "shift": -3
+                  },
+                  {
+                    "value": "2",
+                    "confidence": 95,
+                    "shift": 3
+                  },
+                  {
+                    "value": "2",
+                    "confidence": 95,
+                    "shift": 3
+                  }
+                ]
+              }
+            },
+            {
+              "rowIndex": 2,
+              "description": "Tube lights",
+              "number": "6",
+              "accepted": true,
+              "source": "center",
+              "evidenceCount": 2,
+              "confidence": 96,
+              "reviewRequired": false,
+              "candidates": {
+                "center": [
+                  {
+                    "value": "6",
+                    "confidence": 96,
+                    "shift": 0
+                  },
+                  {
+                    "value": "6",
+                    "confidence": 96,
+                    "shift": 0
+                  }
+                ],
+                "fallback": []
+              }
+            },
+            {
+              "rowIndex": 3,
+              "description": "Geyser",
+              "number": "1",
+              "accepted": true,
+              "source": "center",
+              "evidenceCount": 2,
+              "confidence": 96,
+              "reviewRequired": false,
+              "candidates": {
+                "center": [
+                  {
+                    "value": "1",
+                    "confidence": 96,
+                    "shift": 0
+                  },
+                  {
+                    "value": "1",
+                    "confidence": 96,
+                    "shift": 0
+                  }
+                ],
+                "fallback": [
+                  {
+                    "value": "1",
+                    "confidence": 96,
+                    "shift": 3
+                  },
+                  {
+                    "value": "1",
+                    "confidence": 96,
+                    "shift": 3
+                  }
+                ]
+              }
+            },
+            {
+              "rowIndex": 4,
+              "description": "Wardrobes",
+              "number": "2",
+              "accepted": true,
+              "source": "center",
+              "evidenceCount": 2,
+              "confidence": 96,
+              "reviewRequired": false,
+              "candidates": {
+                "center": [
+                  {
+                    "value": "2",
+                    "confidence": 96,
+                    "shift": 0
+                  },
+                  {
+                    "value": "2",
+                    "confidence": 96,
+                    "shift": 0
+                  }
+                ],
+                "fallback": [
+                  {
+                    "value": "4",
+                    "confidence": 7,
+                    "shift": -3
+                  },
+                  {
+                    "value": "4",
+                    "confidence": 7,
+                    "shift": -3
+                  },
+                  {
+                    "value": "2",
+                    "confidence": 91,
+                    "shift": 3
+                  },
+                  {
+                    "value": "2",
+                    "confidence": 91,
+                    "shift": 3
+                  }
+                ]
+              }
+            },
+            {
+              "rowIndex": 5,
+              "description": "Kitchen chimney",
+              "number": "1",
+              "accepted": true,
+              "source": "shifted-fallback",
+              "evidenceCount": 2,
+              "confidence": 84,
+              "reviewRequired": false,
+              "candidates": {
+                "center": [],
+                "fallback": [
+                  {
+                    "value": "1",
+                    "confidence": 84,
+                    "shift": -3
+                  },
+                  {
+                    "value": "1",
+                    "confidence": 84,
+                    "shift": -3
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "meanWholeWordRecall": 0.9897,
+      "numericTokenRecall": 0.9643,
+      "missingNumbers": [
+        "cc0"
+      ],
+      "fieldCount": 20,
+      "fieldTokenMatched": 17,
+      "elapsedMs": 23867,
+      "warnings": [
+        "Teks dan tabel direkonstruksi menjadi elemen Word yang dapat diedit; halaman PDF tidak ditempel sebagai gambar.",
+        "Rekonstruksi saat ini memakai alur paragraf dan tabel berdasarkan geometri teks. Posisi grafis, ilustrasi, dan dekorasi kompleks belum direkonstruksi secara presisi.",
+        "2 tabel terdeteksi dari kesejajaran kolom dan disusun ulang sebagai tabel asli.",
+        "2 halaman pindai berhasil direkonstruksi dari OCR; periksa ejaan dan susunan kolomnya.",
+        "2 halaman scan direkonstruksi menggunakan posisi kata (bounding box) OCR.",
+        "5 baris tabel hasil scan dibangun dari header dan koordinat OCR; periksa sel yang masih ditandai perlu tinjauan.",
+        "5 baris daftar tanpa garis dibentuk dari header Item/Number; angka tanpa dua pembacaan crop yang sepakat dibiarkan kosong untuk tinjauan.",
+        "2 potongan tanda tangan sumber dipertahankan sebagai objek gambar terpisah di dalam sel Word; tidak ada gambar halaman penuh."
+      ]
+    }
+  ]
+}

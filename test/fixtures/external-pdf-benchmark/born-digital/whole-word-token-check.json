@@ -1,0 +1,139 @@
+{
+  "generatedAt": "2026-12-03T16:01:06.606Z",
+  "method": "Exact normalized whole-token overlap: NFKC lowercase Unicode letter/number tokens. This is a lexical recall indicator only, not a semantic/layout accuracy score.",
+  "fileCount": 16,
+  "averageWholeWordRecall": 0.99922,
+  "results": [
+    {
+      "file": "bank-statement-37-transactions.pdf",
+      "sourceUniqueWords": 198,
+      "matchedWholeWords": 198,
+      "missingWholeWords": 0,
+      "wholeWordRecall": 1,
+      "missingSample": []
+    },
+    {
+      "file": "credit-card-statement-38-rows.pdf",
+      "sourceUniqueWords": 160,
+      "matchedWholeWords": 158,
+      "missingWholeWords": 2,
+      "wholeWordRecall": 0.9875,
+      "missingSample": [
+        "limit",
+        "000"
+      ]
+    },
+    {
+      "file": "designed-essay.pdf",
+      "sourceUniqueWords": 571,
+      "matchedWholeWords": 571,
+      "missingWholeWords": 0,
+      "wholeWordRecall": 1,
+      "missingSample": []
+    },
+    {
+      "file": "document-with-images.pdf",
+      "sourceUniqueWords": 164,
+      "matchedWholeWords": 164,
+      "missingWholeWords": 0,
+      "wholeWordRecall": 1,
+      "missingSample": []
+    },
+    {
+      "file": "fillable-form.pdf",
+      "sourceUniqueWords": 65,
+      "matchedWholeWords": 65,
+      "missingWholeWords": 0,
+      "wholeWordRecall": 1,
+      "missingSample": []
+    },
+    {
+      "file": "invoice-7-lines.pdf",
+      "sourceUniqueWords": 121,
+      "matchedWholeWords": 121,
+      "missingWholeWords": 0,
+      "wholeWordRecall": 1,
+      "missingSample": []
+    },
+    {
+      "file": "multi-page-bookmarks.pdf",
+      "sourceUniqueWords": 362,
+      "matchedWholeWords": 362,
+      "missingWholeWords": 0,
+      "wholeWordRecall": 1,
+      "missingSample": []
+    },
+    {
+      "file": "residential-lease.pdf",
+      "sourceUniqueWords": 165,
+      "matchedWholeWords": 165,
+      "missingWholeWords": 0,
+      "wholeWordRecall": 1,
+      "missingSample": []
+    },
+    {
+      "file": "rotated-pages.pdf",
+      "sourceUniqueWords": 316,
+      "matchedWholeWords": 316,
+      "missingWholeWords": 0,
+      "wholeWordRecall": 1,
+      "missingSample": []
+    },
+    {
+      "file": "services-agreement-v1.pdf",
+      "sourceUniqueWords": 151,
+      "matchedWholeWords": 151,
+      "missingWholeWords": 0,
+      "wholeWordRecall": 1,
+      "missingSample": []
+    },
+    {
+      "file": "services-agreement-v2.pdf",
+      "sourceUniqueWords": 153,
+      "matchedWholeWords": 153,
+      "missingWholeWords": 0,
+      "wholeWordRecall": 1,
+      "missingSample": []
+    },
+    {
+      "file": "simple-one-page.pdf",
+      "sourceUniqueWords": 159,
+      "matchedWholeWords": 159,
+      "missingWholeWords": 0,
+      "wholeWordRecall": 1,
+      "missingSample": []
+    },
+    {
+      "file": "table-no-gridlines-15-rows.pdf",
+      "sourceUniqueWords": 49,
+      "matchedWholeWords": 49,
+      "missingWholeWords": 0,
+      "wholeWordRecall": 1,
+      "missingSample": []
+    },
+    {
+      "file": "two-column.pdf",
+      "sourceUniqueWords": 377,
+      "matchedWholeWords": 377,
+      "missingWholeWords": 0,
+      "wholeWordRecall": 1,
+      "missingSample": []
+    },
+    {
+      "file": "vendor-quote-a.pdf",
+      "sourceUniqueWords": 103,
+      "matchedWholeWords": 103,
+      "missingWholeWords": 0,
+      "wholeWordRecall": 1,
+      "missingSample": []
+    },
+    {
+      "file": "vendor-quote-b.pdf",
+      "sourceUniqueWords": 108,
+      "matchedWholeWords": 108,
+      "missingWholeWords": 0,
+      "wholeWordRecall": 1,
+      "missingSample": []
+    }
+  ]
+}

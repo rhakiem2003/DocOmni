@@ -1,0 +1,213 @@
+{
+  "generatedAt": "2026-12-03T16:10:09.547Z",
+  "count": 5,
+  "exactPageCount": 2,
+  "changedPageCount": 3,
+  "rows": [
+    {
+      "source": {
+        "type": "source",
+        "pages": 1,
+        "textChars": 0,
+        "items": [
+          {
+            "page": 1,
+            "textChars": 0,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-clean-200dpi\\source\\page-1.png"
+          }
+        ]
+      },
+      "sourcePages": 1,
+      "wordPages": 1,
+      "pageDelta": 0,
+      "sourceTextChars": 0,
+      "wordTextChars": 1243,
+      "word": {
+        "type": "word",
+        "pages": 1,
+        "textChars": 1243,
+        "items": [
+          {
+            "page": 1,
+            "textChars": 1243,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-clean-200dpi\\word\\page-1.png"
+          }
+        ]
+      }
+    },
+    {
+      "source": {
+        "type": "source",
+        "pages": 1,
+        "textChars": 0,
+        "items": [
+          {
+            "page": 1,
+            "textChars": 0,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-clean-invoice-200dpi\\source\\page-1.png"
+          }
+        ]
+      },
+      "sourcePages": 1,
+      "wordPages": 2,
+      "pageDelta": 1,
+      "sourceTextChars": 0,
+      "wordTextChars": 1112,
+      "word": {
+        "type": "word",
+        "pages": 2,
+        "textChars": 1112,
+        "items": [
+          {
+            "page": 1,
+            "textChars": 1103,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-clean-invoice-200dpi\\word\\page-1.png"
+          },
+          {
+            "page": 2,
+            "textChars": 9,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-clean-invoice-200dpi\\word\\page-2.png"
+          }
+        ]
+      }
+    },
+    {
+      "source": {
+        "type": "source",
+        "pages": 1,
+        "textChars": 0,
+        "items": [
+          {
+            "page": 1,
+            "textChars": 0,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-letter\\source\\page-1.png"
+          }
+        ]
+      },
+      "sourcePages": 1,
+      "wordPages": 1,
+      "pageDelta": 0,
+      "sourceTextChars": 0,
+      "wordTextChars": 1276,
+      "word": {
+        "type": "word",
+        "pages": 1,
+        "textChars": 1276,
+        "items": [
+          {
+            "page": 1,
+            "textChars": 1276,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-letter\\word\\page-1.png"
+          }
+        ]
+      }
+    },
+    {
+      "source": {
+        "type": "source",
+        "pages": 3,
+        "textChars": 0,
+        "items": [
+          {
+            "page": 1,
+            "textChars": 0,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-multipage-150dpi\\source\\page-1.png"
+          },
+          {
+            "page": 2,
+            "textChars": 0,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-multipage-150dpi\\source\\page-2.png"
+          },
+          {
+            "page": 3,
+            "textChars": 0,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-multipage-150dpi\\source\\page-3.png"
+          }
+        ]
+      },
+      "sourcePages": 3,
+      "wordPages": 5,
+      "pageDelta": 2,
+      "sourceTextChars": 0,
+      "wordTextChars": 3311,
+      "word": {
+        "type": "word",
+        "pages": 5,
+        "textChars": 3311,
+        "items": [
+          {
+            "page": 1,
+            "textChars": 1132,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-multipage-150dpi\\word\\page-1.png"
+          },
+          {
+            "page": 2,
+            "textChars": 1226,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-multipage-150dpi\\word\\page-2.png"
+          },
+          {
+            "page": 3,
+            "textChars": 95,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-multipage-150dpi\\word\\page-3.png"
+          },
+          {
+            "page": 4,
+            "textChars": 760,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-multipage-150dpi\\word\\page-4.png"
+          },
+          {
+            "page": 5,
+            "textChars": 98,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-multipage-150dpi\\word\\page-5.png"
+          }
+        ]
+      }
+    },
+    {
+      "source": {
+        "type": "source",
+        "pages": 2,
+        "textChars": 0,
+        "items": [
+          {
+            "page": 1,
+            "textChars": 0,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-rental-agreement\\source\\page-1.png"
+          },
+          {
+            "page": 2,
+            "textChars": 0,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-rental-agreement\\source\\page-2.png"
+          }
+        ]
+      },
+      "sourcePages": 2,
+      "wordPages": 3,
+      "pageDelta": 1,
+      "sourceTextChars": 0,
+      "wordTextChars": 2275,
+      "word": {
+        "type": "word",
+        "pages": 3,
+        "textChars": 2275,
+        "items": [
+          {
+            "page": 1,
+            "textChars": 1288,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-rental-agreement\\word\\page-1.png"
+          },
+          {
+            "page": 2,
+            "textChars": 894,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-rental-agreement\\word\\page-2.png"
+          },
+          {
+            "page": 3,
+            "textChars": 93,
+            "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\word-export\\renders\\scan-rental-agreement\\word\\page-3.png"
+          }
+        ]
+      }
+    }
+  ]
+}

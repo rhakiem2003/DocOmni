@@ -258,3 +258,54 @@ test('generic receipt rows become a normalized per-item dataset without inventin
   assert.equal(lowConfidence.rows[0][13], 'low-confidence-review');
   assert.equal(lowConfidence.rows[0][3], '', 'merchant candidate is not trusted at low OCR confidence');
 });
+
+test('retail parser infers missing printed headers from repeated physical numeric columns', () => {
+  const make = (text, left, top, width, line) => ({
+    text, confidence: 94,
+    page: 1, block: 10 + line, paragraph: 1, line,
+    box: { left, top, width, height: 12 }
+  });
+  const spatial = [
+    make('SUSU', 10, 40, 34, 1), make('KOTAK', 50, 41, 42, 2),
+    make('1', 190, 40, 8, 3), make('12000', 230, 39, 38, 4), make('12000', 310, 40, 42, 5),
+    make('MIE', 10, 60, 24, 6), make('INSTAN', 39, 60, 48, 7),
+    make('2', 190, 61, 8, 8), make('5000', 230, 60, 34, 9), make('10000', 310, 60, 42, 10),
+    make('AIR', 10, 80, 22, 11), make('MINERAL', 38, 80, 54, 12),
+    make('3', 190, 80, 8, 13), make('4000', 230, 80, 34, 14), make('12000', 310, 80, 42, 15),
+    make('<p', 10, 110, 8, 16), make('Total', 22, 110, 35, 16),
+    make('(Termasuk', 60, 110, 48, 16), make('PPN)', 112, 110, 25, 16),
+    make('34000', 310, 110, 42, 17)
+  ];
+  const parsed = parseRetailReceipt(
+    'SUSU KOTAK 1 12000 12000\nMIE INSTAN 2 5000 10000\nAIR MINERAL 3 4000 12000\n<p Total (Termasuk PPN) 34000\nTotal 34000',
+    spatial
+  );
+  assert.equal(parsed.headerLayout, 'spatial-numeric-inference');
+  assert.equal(parsed.rowCount, 3);
+  assert.deepEqual(parsed.rows.map(row => [row.quantity, row.unitPriceValue, row.lineTotalValue]), [
+    [1, 12000, 12000], [2, 5000, 10000], [3, 4000, 12000]
+  ]);
+  assert.ok(parsed.rows.every(row => row.discount == null), 'no discount is invented when the source has no DISKON column');
+});
+
+test('retail parser rejoins split amount glyphs and excludes percentage tokens from money columns', () => {
+  const spatial = [
+    ['DESKRIPSI', 10, 20, 80], ['QTY', 190, 20, 25], ['HARGA', 230, 20, 45], ['TOTAL', 310, 20, 45],
+    ['SUSU', 10, 60, 38], ['1', 190, 60, 8],
+    ['5.', 230, 60, 15], ['000', 249, 60, 25],
+    ['10,', 310, 60, 17], ['000', 331, 60, 23],
+    ['SUBTOTAL', 10, 100, 70], ['10,000', 310, 100, 42]
+  ].map(([text, left, top, width]) => ({
+    text, confidence: 93, box: { left, top, width, height: 14 }
+  }));
+  const parsed = parseRetailReceipt('DESKRIPSI QTY HARGA TOTAL\nSUSU 1 5.000 10.000\nSUBTOTAL 10.000', spatial);
+  assert.equal(parsed.rows[0].quantity, 1);
+  assert.equal(parsed.rows[0].unitPrice, '5.000');
+  assert.equal(parsed.rows[0].unitPriceValue, 5000);
+  assert.equal(parsed.rows[0].lineTotal, '10,000');
+  assert.equal(parsed.rows[0].lineTotalValue, 10000);
+  assert.equal(numericValue('5.0%'), null, 'discount/tax rate percentages are not treated as currency');
+  assert.equal(numericValue('29”'), null, 'OCR quote artifacts are not stripped into valid money amounts');
+  assert.equal(numericValue('5;'), null, 'OCR semicolon artifacts are not stripped into valid money amounts');
+  assert.equal(parsed.rows[0].discount, null);
+});

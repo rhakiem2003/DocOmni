@@ -1,0 +1,349 @@
+{
+  "filename": "scan-clean-invoice-200dpi-table-v2.docx",
+  "bytes": 11245,
+  "elapsedMs": 19598,
+  "pageCount": 1,
+  "ocrPageCount": 1,
+  "ocrGeometryPageCount": 1,
+  "ocrStructuredTableRowCount": 6,
+  "tableCount": 1,
+  "imageFallbackPageCount": 0,
+  "numericDiagnostics": [
+    {
+      "pageNumber": 1,
+      "headerDetected": true,
+      "explicitQuantityHeader": false,
+      "dataRowCount": 6,
+      "columnStarts": {
+        "description": 91.68117936117936,
+        "qty": 349.1165601965602,
+        "unitPrice": 401.3489926289927,
+        "amount": 492.05484029484035
+      },
+      "consumedRowIndexes": [
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ],
+      "descriptionRefinement": {
+        "acceptedCount": 6,
+        "rejectedCount": 0,
+        "rows": [
+          {
+            "rowIndex": 1,
+            "original": "A4 copier paper, 75 gsm, of 500",
+            "refined": "A4 copier paper, 75 gsm, ream of 500",
+            "confidence": 95,
+            "overlap": 0.875,
+            "accepted": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 2,
+            "original": "Ballpoint pens, blue, box of 50",
+            "refined": "Ballpoint pens, blue, box of 50",
+            "confidence": 90,
+            "overlap": 1,
+            "accepted": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 3,
+            "original": "Lever-arch files, A4, pack of 10",
+            "refined": "Lever-arch files, A4, pack of 10",
+            "confidence": 88,
+            "overlap": 1,
+            "accepted": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 4,
+            "original": "Whiteboard markers, assorted, pack of 4",
+            "refined": "Whiteboard markers, assorted, pack of 4",
+            "confidence": 96,
+            "overlap": 1,
+            "accepted": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 5,
+            "original": "Desk organiser, mesh, black",
+            "refined": "Desk organiser, mesh, black",
+            "confidence": 96,
+            "overlap": 1,
+            "accepted": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 6,
+            "original": "Sticky notes, 76 x 76 mm, pack of 12",
+            "refined": "Sticky notes, 76 x 76 mm, pack of 12",
+            "confidence": 88,
+            "overlap": 1.125,
+            "accepted": true,
+            "reviewRequired": false
+          }
+        ],
+        "reviewRequiredCount": 0
+      },
+      "numericRefinement": {
+        "acceptedCount": 18,
+        "rejectedCount": 0,
+        "arithmeticValidatedRows": 6,
+        "rows": [
+          {
+            "rowIndex": 1,
+            "description": "A4 copier paper, 75 gsm, ream of 500",
+            "arithmeticValidated": true
+          },
+          {
+            "rowIndex": 2,
+            "description": "Ballpoint pens, blue, box of 50",
+            "arithmeticValidated": true
+          },
+          {
+            "rowIndex": 3,
+            "description": "Lever-arch files, A4, pack of 10",
+            "arithmeticValidated": true
+          },
+          {
+            "rowIndex": 4,
+            "description": "Whiteboard markers, assorted, pack of 4",
+            "arithmeticValidated": true
+          },
+          {
+            "rowIndex": 5,
+            "description": "Desk organiser, mesh, black",
+            "arithmeticValidated": true
+          },
+          {
+            "rowIndex": 6,
+            "description": "Sticky notes, 76 x 76 mm, pack of 12",
+            "arithmeticValidated": true
+          }
+        ],
+        "cells": [
+          {
+            "rowIndex": 1,
+            "description": "A4 copier paper, 75 gsm, ream of 500",
+            "field": "qty",
+            "original": "20",
+            "refined": "20",
+            "confidence": 97,
+            "accepted": true,
+            "arithmeticValidated": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 1,
+            "description": "A4 copier paper, 75 gsm, ream of 500",
+            "field": "unitPrice",
+            "original": "¥285.00",
+            "refined": "285.00",
+            "confidence": 96,
+            "accepted": true,
+            "arithmeticValidated": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 1,
+            "description": "A4 copier paper, 75 gsm, ream of 500",
+            "field": "amount",
+            "original": "5,700.00",
+            "refined": "5,700.00",
+            "confidence": 0,
+            "accepted": true,
+            "arithmeticValidated": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 2,
+            "description": "Ballpoint pens, blue, box of 50",
+            "field": "qty",
+            "original": "",
+            "refined": "4",
+            "confidence": 96,
+            "accepted": true,
+            "arithmeticValidated": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 2,
+            "description": "Ballpoint pens, blue, box of 50",
+            "field": "unitPrice",
+            "original": "420.00",
+            "refined": "420.00",
+            "confidence": 58,
+            "accepted": true,
+            "arithmeticValidated": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 2,
+            "description": "Ballpoint pens, blue, box of 50",
+            "field": "amount",
+            "original": "1,680.00",
+            "refined": "1,680.00",
+            "confidence": 40,
+            "accepted": true,
+            "arithmeticValidated": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 3,
+            "description": "Lever-arch files, A4, pack of 10",
+            "field": "qty",
+            "original": "",
+            "refined": "3",
+            "confidence": 92,
+            "accepted": true,
+            "arithmeticValidated": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 3,
+            "description": "Lever-arch files, A4, pack of 10",
+            "field": "unitPrice",
+            "original": "¥899.00",
+            "refined": "899.00",
+            "confidence": 96,
+            "accepted": true,
+            "arithmeticValidated": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 3,
+            "description": "Lever-arch files, A4, pack of 10",
+            "field": "amount",
+            "original": "¥2,697.00",
+            "refined": "2,697.00",
+            "confidence": 96,
+            "accepted": true,
+            "arithmeticValidated": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 4,
+            "description": "Whiteboard markers, assorted, pack of 4",
+            "field": "qty",
+            "original": "",
+            "refined": "6",
+            "confidence": 95,
+            "accepted": true,
+            "arithmeticValidated": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 4,
+            "description": "Whiteboard markers, assorted, pack of 4",
+            "field": "unitPrice",
+            "original": "£160.00",
+            "refined": "160.00",
+            "confidence": 96,
+            "accepted": true,
+            "arithmeticValidated": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 4,
+            "description": "Whiteboard markers, assorted, pack of 4",
+            "field": "amount",
+            "original": "¥960.00",
+            "refined": "960.00",
+            "confidence": 96,
+            "accepted": true,
+            "arithmeticValidated": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 5,
+            "description": "Desk organiser, mesh, black",
+            "field": "qty",
+            "original": "",
+            "refined": "5",
+            "confidence": 95,
+            "accepted": true,
+            "arithmeticValidated": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 5,
+            "description": "Desk organiser, mesh, black",
+            "field": "unitPrice",
+            "original": "349.00",
+            "refined": "349.00",
+            "confidence": 0,
+            "accepted": true,
+            "arithmeticValidated": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 5,
+            "description": "Desk organiser, mesh, black",
+            "field": "amount",
+            "original": "?1,745.00",
+            "refined": "1,745.00",
+            "confidence": 96,
+            "accepted": true,
+            "arithmeticValidated": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 6,
+            "description": "Sticky notes, 76 x 76 mm, pack of 12",
+            "field": "qty",
+            "original": "",
+            "refined": "8",
+            "confidence": 96,
+            "accepted": true,
+            "arithmeticValidated": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 6,
+            "description": "Sticky notes, 76 x 76 mm, pack of 12",
+            "field": "unitPrice",
+            "original": "$240.00",
+            "refined": "240.00",
+            "confidence": 96,
+            "accepted": true,
+            "arithmeticValidated": true,
+            "reviewRequired": false
+          },
+          {
+            "rowIndex": 6,
+            "description": "Sticky notes, 76 x 76 mm, pack of 12",
+            "field": "amount",
+            "original": "¥1,920.00",
+            "refined": "1,920.00",
+            "confidence": 96,
+            "accepted": true,
+            "arithmeticValidated": true,
+            "reviewRequired": false
+          }
+        ],
+        "reviewRequiredCount": 0
+      }
+    }
+  ],
+  "warnings": [
+    "Teks dan tabel direkonstruksi menjadi elemen Word yang dapat diedit; halaman PDF tidak ditempel sebagai gambar.",
+    "Rekonstruksi saat ini memakai alur paragraf dan tabel berdasarkan geometri teks. Posisi grafis, ilustrasi, dan dekorasi kompleks belum direkonstruksi secara presisi.",
+    "1 tabel terdeteksi dari kesejajaran kolom dan disusun ulang sebagai tabel asli.",
+    "1 halaman pindai berhasil direkonstruksi dari OCR; periksa ejaan dan susunan kolomnya.",
+    "1 halaman scan direkonstruksi menggunakan posisi kata (bounding box) OCR.",
+    "6 baris tabel numerik dibangun dari header dan batas kolom OCR; periksa sel yang masih ditandai perlu tinjauan."
+  ],
+  "xmlTableCount": 1,
+  "xmlRows": 7,
+  "htmlTableRows": 7,
+  "extractedTables": [
+    "<table><tr><td><p>Description</p></td><td><p>Qty</p></td><td><p>Unit price</p></td><td><p>Amount</p></td></tr><tr><td><p>A4 copier paper, 75 gsm, ream of 500</p></td><td><p>20</p></td><td><p>285.00</p></td><td><p>5,700.00</p></td></tr><tr><td><p>Ballpoint pens, blue, box of 50</p></td><td><p>4</p></td><td><p>420.00</p></td><td><p>1,680.00</p></td></tr><tr><td><p>Lever-arch files, A4, pack of 10</p></td><td><p>3</p></td><td><p>899.00</p></td><td><p>2,697.00</p></td></tr><tr><td><p>Whiteboard markers, assorted, pack of 4</p></td><td><p>6</p></td><td><p>160.00</p></td><td><p>960.00</p></td></tr><tr><td><p>Desk organiser, mesh, black</p></td><td><p>5</p></td><td><p>349.00</p></td><td><p>1,745.00</p></td></tr><tr><td><p>Sticky notes, 76 x 76 mm, pack of 12</p></td><td><p>8</p></td><td><p>240.00</p></td><td><p>1,920.00</p></td></tr></table>"
+  ],
+  "textLength": 1150
+}

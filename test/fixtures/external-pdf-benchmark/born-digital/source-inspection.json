@@ -1,0 +1,457 @@
+{
+  "generatedAt": "2026-12-03T15:39:44.385Z",
+  "source": "FynePDF CC0 sample documents",
+  "total": 16,
+  "bornDigitalTextLayerCount": 16,
+  "files": [
+    {
+      "file": "bank-statement-37-transactions.pdf",
+      "validPdf": true,
+      "pageCount": 2,
+      "textChars": 2844,
+      "annotationCount": 2,
+      "imageOps": 0,
+      "bornDigitalTextLayer": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 1833,
+          "items": 220,
+          "annotations": 1,
+          "images": 0
+        },
+        {
+          "page": 2,
+          "chars": 1011,
+          "items": 118,
+          "annotations": 1,
+          "images": 0
+        }
+      ]
+    },
+    {
+      "file": "credit-card-statement-38-rows.pdf",
+      "validPdf": true,
+      "pageCount": 2,
+      "textChars": 2764,
+      "annotationCount": 2,
+      "imageOps": 0,
+      "bornDigitalTextLayer": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 1749,
+          "items": 222,
+          "annotations": 1,
+          "images": 0
+        },
+        {
+          "page": 2,
+          "chars": 1015,
+          "items": 125,
+          "annotations": 1,
+          "images": 0
+        }
+      ]
+    },
+    {
+      "file": "designed-essay.pdf",
+      "validPdf": true,
+      "pageCount": 6,
+      "textChars": 8494,
+      "annotationCount": 0,
+      "imageOps": 1,
+      "bornDigitalTextLayer": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 404,
+          "items": 43,
+          "annotations": 0,
+          "images": 1
+        },
+        {
+          "page": 2,
+          "chars": 1566,
+          "items": 56,
+          "annotations": 0,
+          "images": 0
+        },
+        {
+          "page": 3,
+          "chars": 1918,
+          "items": 56,
+          "annotations": 0,
+          "images": 0
+        },
+        {
+          "page": 4,
+          "chars": 1696,
+          "items": 59,
+          "annotations": 0,
+          "images": 0
+        },
+        {
+          "page": 5,
+          "chars": 1679,
+          "items": 60,
+          "annotations": 0,
+          "images": 0
+        },
+        {
+          "page": 6,
+          "chars": 1231,
+          "items": 143,
+          "annotations": 0,
+          "images": 0
+        }
+      ]
+    },
+    {
+      "file": "document-with-images.pdf",
+      "validPdf": true,
+      "pageCount": 3,
+      "textChars": 1907,
+      "annotationCount": 3,
+      "imageOps": 4,
+      "bornDigitalTextLayer": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 579,
+          "items": 15,
+          "annotations": 1,
+          "images": 1
+        },
+        {
+          "page": 2,
+          "chars": 622,
+          "items": 15,
+          "annotations": 1,
+          "images": 1
+        },
+        {
+          "page": 3,
+          "chars": 706,
+          "items": 15,
+          "annotations": 1,
+          "images": 2
+        }
+      ]
+    },
+    {
+      "file": "fillable-form.pdf",
+      "validPdf": true,
+      "pageCount": 1,
+      "textChars": 479,
+      "annotationCount": 11,
+      "imageOps": 0,
+      "bornDigitalTextLayer": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 479,
+          "items": 38,
+          "annotations": 11,
+          "images": 0
+        }
+      ]
+    },
+    {
+      "file": "invoice-7-lines.pdf",
+      "validPdf": true,
+      "pageCount": 1,
+      "textChars": 979,
+      "annotationCount": 1,
+      "imageOps": 0,
+      "bornDigitalTextLayer": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 979,
+          "items": 105,
+          "annotations": 1,
+          "images": 0
+        }
+      ]
+    },
+    {
+      "file": "multi-page-bookmarks.pdf",
+      "validPdf": true,
+      "pageCount": 10,
+      "textChars": 7811,
+      "annotationCount": 19,
+      "imageOps": 0,
+      "bornDigitalTextLayer": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 473,
+          "items": 21,
+          "annotations": 10,
+          "images": 0
+        },
+        {
+          "page": 2,
+          "chars": 785,
+          "items": 19,
+          "annotations": 1,
+          "images": 0
+        },
+        {
+          "page": 3,
+          "chars": 812,
+          "items": 20,
+          "annotations": 1,
+          "images": 0
+        },
+        {
+          "page": 4,
+          "chars": 887,
+          "items": 20,
+          "annotations": 1,
+          "images": 0
+        },
+        {
+          "page": 5,
+          "chars": 892,
+          "items": 20,
+          "annotations": 1,
+          "images": 0
+        },
+        {
+          "page": 6,
+          "chars": 784,
+          "items": 19,
+          "annotations": 1,
+          "images": 0
+        },
+        {
+          "page": 7,
+          "chars": 765,
+          "items": 18,
+          "annotations": 1,
+          "images": 0
+        },
+        {
+          "page": 8,
+          "chars": 784,
+          "items": 19,
+          "annotations": 1,
+          "images": 0
+        },
+        {
+          "page": 9,
+          "chars": 802,
+          "items": 20,
+          "annotations": 1,
+          "images": 0
+        },
+        {
+          "page": 10,
+          "chars": 827,
+          "items": 19,
+          "annotations": 1,
+          "images": 0
+        }
+      ]
+    },
+    {
+      "file": "residential-lease.pdf",
+      "validPdf": true,
+      "pageCount": 2,
+      "textChars": 1920,
+      "annotationCount": 2,
+      "imageOps": 0,
+      "bornDigitalTextLayer": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 1768,
+          "items": 61,
+          "annotations": 1,
+          "images": 0
+        },
+        {
+          "page": 2,
+          "chars": 152,
+          "items": 7,
+          "annotations": 1,
+          "images": 0
+        }
+      ]
+    },
+    {
+      "file": "rotated-pages.pdf",
+      "validPdf": true,
+      "pageCount": 4,
+      "textChars": 4313,
+      "annotationCount": 4,
+      "imageOps": 0,
+      "bornDigitalTextLayer": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 1200,
+          "items": 27,
+          "annotations": 1,
+          "images": 0
+        },
+        {
+          "page": 2,
+          "chars": 1054,
+          "items": 22,
+          "annotations": 1,
+          "images": 0
+        },
+        {
+          "page": 3,
+          "chars": 1094,
+          "items": 23,
+          "annotations": 1,
+          "images": 0
+        },
+        {
+          "page": 4,
+          "chars": 965,
+          "items": 21,
+          "annotations": 1,
+          "images": 0
+        }
+      ]
+    },
+    {
+      "file": "services-agreement-v1.pdf",
+      "validPdf": true,
+      "pageCount": 1,
+      "textChars": 1573,
+      "annotationCount": 1,
+      "imageOps": 0,
+      "bornDigitalTextLayer": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 1573,
+          "items": 59,
+          "annotations": 1,
+          "images": 0
+        }
+      ]
+    },
+    {
+      "file": "services-agreement-v2.pdf",
+      "validPdf": true,
+      "pageCount": 1,
+      "textChars": 1572,
+      "annotationCount": 1,
+      "imageOps": 0,
+      "bornDigitalTextLayer": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 1572,
+          "items": 59,
+          "annotations": 1,
+          "images": 0
+        }
+      ]
+    },
+    {
+      "file": "simple-one-page.pdf",
+      "validPdf": true,
+      "pageCount": 1,
+      "textChars": 1633,
+      "annotationCount": 1,
+      "imageOps": 0,
+      "bornDigitalTextLayer": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 1633,
+          "items": 34,
+          "annotations": 1,
+          "images": 0
+        }
+      ]
+    },
+    {
+      "file": "table-no-gridlines-15-rows.pdf",
+      "validPdf": true,
+      "pageCount": 1,
+      "textChars": 650,
+      "annotationCount": 0,
+      "imageOps": 0,
+      "bornDigitalTextLayer": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 650,
+          "items": 127,
+          "annotations": 0,
+          "images": 0
+        }
+      ]
+    },
+    {
+      "file": "two-column.pdf",
+      "validPdf": true,
+      "pageCount": 2,
+      "textChars": 4994,
+      "annotationCount": 2,
+      "imageOps": 0,
+      "bornDigitalTextLayer": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 3358,
+          "items": 96,
+          "annotations": 1,
+          "images": 0
+        },
+        {
+          "page": 2,
+          "chars": 1636,
+          "items": 46,
+          "annotations": 1,
+          "images": 0
+        }
+      ]
+    },
+    {
+      "file": "vendor-quote-a.pdf",
+      "validPdf": true,
+      "pageCount": 1,
+      "textChars": 809,
+      "annotationCount": 1,
+      "imageOps": 0,
+      "bornDigitalTextLayer": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 809,
+          "items": 91,
+          "annotations": 1,
+          "images": 0
+        }
+      ]
+    },
+    {
+      "file": "vendor-quote-b.pdf",
+      "validPdf": true,
+      "pageCount": 1,
+      "textChars": 811,
+      "annotationCount": 1,
+      "imageOps": 0,
+      "bornDigitalTextLayer": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 811,
+          "items": 84,
+          "annotations": 1,
+          "images": 0
+        }
+      ]
+    }
+  ]
+}

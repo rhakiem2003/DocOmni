@@ -33,41 +33,118 @@ function expandLineTokens(items) {
 }
 function clusterRows(tokens) {
   const rows = [];
-  const lineGroups = new Map();
-  const geometric = [];
-  for (const token of tokens || []) {
-    const lineParts = [token.page, token.block, token.paragraph, token.line];
-    const hasLineIdentity = lineParts.every(value => value != null && Number.isFinite(Number(value)));
-    if (hasLineIdentity) {
-      const key = lineParts.join(':');
-      let row = lineGroups.get(key);
-      if (!row) lineGroups.set(key, row = { cy: token.box.cy, tolerance: Math.max(5, token.box.height * 0.35), tokens: [] });
-      row.tokens.push(token);
-      row.cy = row.tokens.reduce((sum, item) => sum + item.box.cy, 0) / row.tokens.length;
-    } else {
-      geometric.push(token);
+  const ordered = [...(tokens || [])]
+    .filter(token => token?.box && Number.isFinite(token.box.cy) && Number.isFinite(token.box.left))
+    .sort((a, b) => (Number(a.page) || 0) - (Number(b.page) || 0) ||
+      a.box.cy - b.box.cy || a.box.left - b.box.left);
+
+  // Do not trust OCR block/line IDs as physical table rows. OCR engines often split
+  // a printed row into independent blocks (description, quantity, price and total).
+  // Align all tokens by their actual vertical geometry so the columns can be joined.
+  for (const token of ordered) {
+    const height = Math.max(1, Number(token.box.height) || 1);
+    const tolerance = Math.min(6, Math.max(3, height * 0.32));
+    const candidates = rows.filter(row =>
+      row.page === (token.page ?? null) &&
+      Math.abs(row.cy - token.box.cy) <= Math.min(row.tolerance, tolerance)
+    );
+    let row = candidates.sort((a, b) =>
+      Math.abs(a.cy - token.box.cy) - Math.abs(b.cy - token.box.cy)
+    )[0];
+    if (!row) {
+      row = { page: token.page ?? null, cy: token.box.cy, tolerance, tokens: [] };
+      rows.push(row);
     }
-  }
-  rows.push(...lineGroups.values());
-  // Paddle/text-only detections have no TSV line ID; use tighter vertical grouping for them.
-  for (const token of [...geometric].sort((a, b) => a.box.cy - b.box.cy || a.box.left - b.box.left)) {
-    // Fixed conservative baselines prevent vertically adjacent receipt lines
-    // from chaining together through a continuously changing running mean.
-    const tolerance = Math.min(6, Math.max(3, token.box.height * 0.28));
-    const candidates = rows.filter(item => item._geometric && Math.abs(item.cy - token.box.cy) <= Math.min(item.tolerance, tolerance));
-    let row = candidates.sort((a, b) => Math.abs(a.cy - token.box.cy) - Math.abs(b.cy - token.box.cy))[0];
-    if (!row) rows.push(row = { cy: token.box.cy, tolerance, tokens: [], _geometric: true });
     row.tokens.push(token);
     const centers = row.tokens.map(item => item.box.cy).sort((a, b) => a - b);
     row.cy = centers[Math.floor(centers.length / 2)];
+    row.tolerance = Math.min(6, Math.max(row.tolerance, tolerance));
   }
-  return rows.sort((a, b) => a.cy - b.cy).map(row => ({ ...row, tokens: row.tokens.sort((a, b) => a.box.left - b.box.left) }));
+
+  return rows.sort((a, b) => a.cy - b.cy).map(row => ({
+    ...row,
+    tokens: row.tokens.sort((a, b) => a.box.left - b.box.left)
+  }));
 }
 function numericValue(text) {
-  const raw = String(text || '').replace(/^[^0-9-]+|[^0-9,.-]+$/g, '');
-  if (!/^-?\d(?:[\d.,]*\d)?$/.test(raw)) return null;
+  const source = String(text || '').trim();
+  // Never strip letters, OCR quote artifacts, semicolons or percent signs from money tokens.
+  // Stripping them can turn "29”" into 29 or "5.0%" into a false unit price.
+  if (!source || /[A-Za-z%]/.test(source) || !/^-?\d(?:[\d.,]*\d)?$/.test(source)) return null;
+  const raw = source;
   const value = parseReceiptAmount(raw);
   return value == null ? null : { raw, value };
+}
+function isReceiptSummaryLine(value) {
+  const normalized = String(value || '')
+    .replace(/^\s*(?:<\s*p\s*>?\s*)+/i, '')
+    .replace(/^[^A-Za-z0-9]*/, '')
+    .trim();
+  return /^(?:sub\s*total|subtotal|grand\s*total|total(?:\b|:)|can\b|tunai\b|cash\b|debit\b|kredit\b|kembalian\b|change\b|ppn\b|tax\b)/i.test(normalized);
+}
+function numericTokensForRow(tokens) {
+  const ordered = [...(tokens || [])].sort((a, b) => a.box.left - b.box.left);
+  const values = [];
+  for (let index = 0; index < ordered.length; index++) {
+    const token = ordered[index];
+    const currentText = normalizeToken(token.text);
+    const next = ordered[index + 1];
+    const currentBox = token.box;
+    if (next) {
+      const nextText = normalizeToken(next.text);
+      const nextBox = next.box;
+      const horizontalGap = nextBox.left - (currentBox.left + currentBox.width);
+      const verticalOverlap = Math.max(0, Math.min(currentBox.top + currentBox.height, nextBox.top + nextBox.height) -
+        Math.max(currentBox.top, nextBox.top));
+      const minHeight = Math.max(1, Math.min(currentBox.height, nextBox.height));
+      const fragmentsAreAdjacent = horizontalGap >= -2 && horizontalGap <= 8 &&
+        verticalOverlap / minHeight >= 0.45;
+      const numericFragments = /^[0-9][0-9.,]*[.,]?$/.test(currentText) &&
+        /^[0-9][0-9.,]*[.,]?$/.test(nextText);
+      const hasSplitSeparator = /[.,]$/.test(currentText) || /[.,]$/.test(nextText);
+      const brokenFragmentPair = fragmentsAreAdjacent && (
+        (/^[0-9]+[^0-9.,]+$/.test(currentText) && /^[0-9][0-9.,]*$/.test(nextText)) ||
+        (/^[0-9][0-9.,]*$/.test(currentText) && /^[0-9]+[^0-9.,]+$/.test(nextText))
+      );
+      if (brokenFragmentPair) {
+        // A digit next to a corrupted glyph ("5;" + "590", "25" + "0g") is one
+        // ambiguous amount, not two independent numbers. Suppress both fragments.
+        index++;
+        continue;
+      }
+      if (numericFragments && hasSplitSeparator && fragmentsAreAdjacent) {
+        let combined = currentText + nextText;
+        // A trailing OCR comma/dot after the final digit is punctuation noise, not
+        // an observed decimal fraction in these integer-currency receipt columns.
+        combined = combined.replace(/[.,]$/, '');
+        const number = numericValue(combined);
+        if (number) {
+          values.push({
+            token: {
+              ...token,
+              text: combined,
+              confidence: Math.min(Number(token.confidence) || 0, Number(next.confidence) || 0),
+              box: {
+                left: currentBox.left, top: Math.min(currentBox.top, nextBox.top),
+                width: nextBox.left + nextBox.width - currentBox.left,
+                height: Math.max(currentBox.top + currentBox.height, nextBox.top + nextBox.height) -
+                  Math.min(currentBox.top, nextBox.top),
+                cx: (currentBox.left + nextBox.left + nextBox.width) / 2,
+                cy: (currentBox.cy + nextBox.cy) / 2
+              }
+            },
+            number,
+            fragments: [currentText, nextText]
+          });
+          index++;
+          continue;
+        }
+      }
+    }
+    const number = numericValue(currentText);
+    if (number) values.push({ token, number, fragments: [currentText] });
+  }
+  return values;
 }
 function parseReceiptAmount(value) {
   const source = String(value || '').trim().replace(/^Rp\s*/i, '');
@@ -115,8 +192,9 @@ function parseReceiptAmount(value) {
 }
 
 function numericValue(text) {
-  const raw = String(text || '').replace(/^[^0-9-]+|[^0-9,.-]+$/g, '');
-  if (!raw || !/^-?\d(?:[\d.,]*\d)?$/.test(raw)) return null;
+  const source = String(text || '').trim();
+  if (!source || /[A-Za-z%]/.test(source) || !/^-?\d(?:[\d.,]*\d)?$/.test(source)) return null;
+  const raw = source;
   const value = parseReceiptAmount(raw);
   return value == null ? null : { raw, value };
 }
@@ -201,10 +279,12 @@ function parseRetailReceipt(text, spatialLines = [], headerEvidence = []) {
       externalHeader = !rows.includes(nearbyPairs[0].description) || !rows.includes(nearbyPairs[0].quantity);
     }
   }
-  if (!headerRow) return { detected: true, method: 'retail-spatial-no-header-row', rows: [], reviewRequired: true, warnings: ['Header kolom tidak dapat dipetakan secara spasial; nilai asli dipertahankan tanpa rekonstruksi.'], sourceText };
-  // Combine word-level Tesseract boxes with expanded Paddle line boxes for header anchors.
-  const headerBand = Math.max(52, headerRow.tolerance * 6);
-  const headerTokens = [
+  const inferredHeaderFromGeometry = !headerRow;
+  // Combine word-level Tesseract boxes with Paddle detections only when a printed header
+  // was actually found. A missing OCR header must not prevent repeated numeric columns
+  // from being reconstructed from their stable horizontal positions.
+  const headerBand = headerCenter == null ? 0 : Math.max(52, (headerRow?.tolerance || 8) * 6);
+  const headerTokens = headerCenter == null ? [] : [
     ...rows.filter(row => Math.abs(row.cy - headerCenter) <= headerBand).flatMap(row => row.tokens),
     ...evidenceRows.filter(row => Math.abs(row.cy - headerCenter) <= headerBand).flatMap(row => row.tokens)
   ];
@@ -218,10 +298,14 @@ function parseRetailReceipt(text, spatialLines = [], headerEvidence = []) {
   let discountX = anchor(/diskon|discount|promo|potongan/i);
   let totalX = anchor(/total|jumlah/i);
   const width = Math.max(...tokens.map(t => t.box.left + t.box.width));
-  // Infer numeric column positions from repeated item-row alignments when merged header boxes are unreliable.
-  const numericCenters = rows.filter(row => row.cy > headerCenter + Math.max(18, headerRow.tolerance * 2))
-    .flatMap(row => row.tokens.map(token => ({ x: token.box.cx, number: numericValue(token.text) }))
-      .filter(item => item.number && item.x >= width * 0.4));
+  // Infer numeric column positions from repeated item-row alignments when headers are
+  // missing, merged, or misread. For headerless inference require repeated evidence in
+  // each column so a phone number/date/receipt ID cannot become a column anchor.
+  const numericCenters = rows.filter(row =>
+    headerCenter == null || row.cy > headerCenter + Math.max(18, (headerRow?.tolerance || 8) * 2)
+  ).flatMap(row => numericTokensForRow(row.tokens)
+    .map(item => ({ x: item.token.box.cx, number: item.number }))
+    .filter(item => item.number && item.x >= width * 0.4));
   const numericClusters = [];
   for (const item of numericCenters.sort((a, b) => a.x - b.x)) {
     let cluster = numericClusters.find(candidate => Math.abs(candidate.x - item.x) <= 24);
@@ -229,22 +313,46 @@ function parseRetailReceipt(text, spatialLines = [], headerEvidence = []) {
     cluster.samples.push(item.x);
     cluster.x = cluster.samples.reduce((sum, value) => sum + value, 0) / cluster.samples.length;
   }
+  const supportedNumericClusters = inferredHeaderFromGeometry
+    ? numericClusters.filter(cluster => cluster.samples.length >= 3)
+    : numericClusters;
   let numericColumnInference = false;
-  if (numericClusters.length >= 3) {
-    const ordered = numericClusters.sort((a, b) => a.x - b.x);
+  if (supportedNumericClusters.length >= 3) {
+    const ordered = supportedNumericClusters.sort((a, b) => a.x - b.x);
     qtyX = ordered[0].x;
     priceX = ordered[1].x;
     if (discountX != null && ordered.length >= 4) discountX = ordered[2].x;
     totalX = ordered[ordered.length - 1].x;
     numericColumnInference = true;
   }
+  if (inferredHeaderFromGeometry && !numericColumnInference) {
+    return { detected: true, method: 'retail-spatial-no-header-row', rows: [], reviewRequired: true,
+      sourceText, warnings: ['Header struk tidak terbaca dan posisi angka belum membentuk tiga kolom berulang; nilai tidak dipetakan secara paksa.'] };
+  }
   if (qtyX == null) return { detected: true, method: 'retail-spatial-no-qty-anchor', rows: [], reviewRequired: true, sourceText, warnings: ['Kolom QTY tidak memiliki koordinat yang dapat dipercaya; rekonstruksi dihentikan agar angka tidak salah ditempatkan.'] };
   if (totalX == null) totalX = width * 0.94;
   if (priceX == null) priceX = qtyX + (totalX - qtyX) * 0.55;
   if (priceX <= qtyX || totalX <= priceX) return { detected: true, method: 'retail-spatial-invalid-column-anchors', rows: [], reviewRequired: true, sourceText, warnings: ['Urutan kolom QTY, harga, dan total tidak konsisten; angka tidak dipetakan secara paksa.'] };
   const columns = { description: descriptionX ?? 0, qty: qtyX, price: priceX, discount: discountX, total: totalX, inference: numericColumnInference ? 'item-row-numeric-clusters' : 'header-anchors' };
-  const subtotalRowIndex = rows.findIndex(row => /sub\s*total|subtotal|total belanja|grand total/i.test(row.tokens.map(t => t.text).join(' ')));
-  const firstItemIndex = rows.findIndex(row => row.cy > headerCenter + Math.max(18, headerRow.tolerance * 2));
+  const subtotalRowIndex = rows.findIndex(row =>
+    isReceiptSummaryLine(row.tokens.map(t => t.text).join(' '))
+  );
+  const firstItemIndex = inferredHeaderFromGeometry
+    ? rows.findIndex(row => {
+        const values = numericTokensForRow(row.tokens);
+        const qtyBoundary = (qtyX + priceX) / 2;
+        const priceBoundary = (priceX + totalX) / 2;
+        const hasDescription = row.tokens.some(token =>
+          token.box.cx < qtyX + 8 && /[\p{L}]/u.test(token.text)
+        );
+        const hasQty = values.some(item => item.token.box.cx >= qtyX - 16 &&
+          item.token.box.cx < qtyBoundary && /^\d{1,3}$/.test(item.number.raw));
+        const hasPrice = values.some(item => item.token.box.cx >= qtyBoundary &&
+          item.token.box.cx < priceBoundary);
+        const hasTotal = values.some(item => item.token.box.cx >= priceBoundary);
+        return hasDescription && hasQty && hasPrice && hasTotal;
+      })
+    : rows.findIndex(row => row.cy > headerCenter + Math.max(18, headerRow.tolerance * 2));
   const start = firstItemIndex >= 0 ? firstItemIndex : rows.length;
   const end = subtotalRowIndex > start ? subtotalRowIndex : rows.length;
   const itemRows = [];
@@ -252,8 +360,8 @@ function parseRetailReceipt(text, spatialLines = [], headerEvidence = []) {
   let pendingDescription = [];
   for (const row of rows.slice(start, end)) {
     const rowText = row.tokens.map(t => t.text).join(' ').trim();
-    if (/^(sub\s*total|subtotal|total belanja|grand total|can\b|tunai|cash|debit|kredit|kembalian|change|ppn|tax)/i.test(rowText)) break;
-    const numeric = row.tokens.map(token => ({ token, number: numericValue(token.text) })).filter(x => x.number);
+    if (isReceiptSummaryLine(rowText)) break;
+    const numeric = numericTokensForRow(row.tokens);
     const alpha = row.tokens.filter(token => /[\p{L}]/u.test(token.text));
     if (!numeric.length && alpha.length) {
       pendingDescription.push(...alpha);
@@ -284,7 +392,10 @@ function parseRetailReceipt(text, spatialLines = [], headerEvidence = []) {
       ...(discountCandidates.length > 1 ? ['discount'] : []),
       ...(totalCandidates.length > 1 ? ['lineTotal'] : [])
     ];
-    const allNumericEvidence = numeric.map(x => ({ text: x.number.raw, value: x.number.value, centerX: x.token.box.cx }));
+    const allNumericEvidence = numeric.map(x => ({
+      text: x.number.raw, value: x.number.value, centerX: x.token.box.cx,
+      fragments: x.fragments || [x.number.raw]
+    }));
     if (!description) { unassigned.push(rowText); continue; }
     const expectedLineTotal = qty != null && price ? qty * price.value - (discount?.value || 0) : null;
     const arithmetic = expectedLineTotal != null && lineTotal
@@ -298,7 +409,8 @@ function parseRetailReceipt(text, spatialLines = [], headerEvidence = []) {
       productCode: null,
       numericEvidence: allNumericEvidence, ambiguousColumns, arithmetic, sourceText: rowText,
       confidence: row.tokens.reduce((sum, t) => sum + (Number.isFinite(t.confidence) ? t.confidence : 0), 0) / row.tokens.length,
-      status: description && qty != null && price && lineTotal && !ambiguousColumns.length ? 'candidate' : 'incomplete',
+      status: description && qty != null && price && lineTotal && !ambiguousColumns.length &&
+        arithmetic.checked && arithmetic.matches ? 'candidate' : 'incomplete',
       reviewRequired: true
     });
   }
@@ -307,12 +419,18 @@ function parseRetailReceipt(text, spatialLines = [], headerEvidence = []) {
   const mismatches = arithmeticChecks.filter(row => !row.arithmetic.matches).length;
   const paymentSummary = parseRetailPaymentSummary(sourceText);
   return {
-    detected: true, method: 'retail-spatial-column-reconstruction', headerLayout: externalHeader ? 'paddle-header-evidence' : (splitHeader ? 'adjacent-baselines' : 'single-baseline'), columns,
+    detected: true, method: 'retail-spatial-column-reconstruction',
+    headerLayout: inferredHeaderFromGeometry ? 'spatial-numeric-inference'
+      : externalHeader ? 'paddle-header-evidence' : (splitHeader ? 'adjacent-baselines' : 'single-baseline'),
+    columns,
     rows: itemRows, rowCount: itemRows.length, paymentSummary,
     validation: { checkedRows: arithmeticChecks.length, mismatches, unassigned, payment: paymentSummary.validation },
     reviewRequired: true, sourceText,
     warnings: [
-      'Rekonstruksi menggunakan posisi token OCR terhadap header kolom; hasil tetap kandidat dan perlu verifikasi visual.',
+      inferredHeaderFromGeometry
+        ? 'Header QTY/HARGA/TOTAL tidak terbaca lengkap; posisi kolom diinferensikan dari pengulangan angka. Semua baris tetap wajib diperiksa.'
+        : 'Rekonstruksi menggunakan posisi token OCR terhadap header kolom; hasil tetap kandidat dan perlu verifikasi visual.',
+      ...(discountX == null ? ['Kolom diskon tidak terdeteksi pada sumber; discount dibiarkan kosong dan tidak dihitung dari selisih harga/total.'] : []),
       ...(mismatches ? ['Ada baris dengan qty × harga satuan yang tidak cocok dengan total baris.'] : []),
       ...paymentSummary.warnings,
       ...(paymentSummary.validation.checked && paymentSummary.validation.matches ? ['Rekonsiliasi pembayaran cocok berdasarkan teks OCR; tetap verifikasi terhadap gambar asli.'] : []),

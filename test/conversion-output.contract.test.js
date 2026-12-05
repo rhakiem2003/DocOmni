@@ -5,6 +5,7 @@ const path = require('node:path');
 const { once } = require('node:events');
 const ExcelJS = require('exceljs');
 const AdmZip = require('adm-zip');
+const PDFDocument = require('pdfkit');
 const app = require('../server');
 
 const fixture = path.join(__dirname, 'fixtures', 'GAHub-PRD-V2-Astryx-V1-1.pdf');
@@ -83,7 +84,7 @@ test('same-format conversion returns byte copy without rendering extracted text'
   assert.deepEqual(Buffer.from(data.download.dataBase64, 'base64'), source);
 });
 
-test('preserve-layout conversion returns an EDITABLE DOCX rebuilt from text positions', async () => {
+test('preserve-layout API returns reconstructed editable DOCX with no full-page images', async () => {
   const { data } = await convert({
     file: fs.readFileSync(fixture), filename: 'GAHub-PRD-V2-Astryx-V1-1.pdf', type: 'application/pdf',
     targetFormat: 'docx', conversionMode: 'preserve'
@@ -92,12 +93,49 @@ test('preserve-layout conversion returns an EDITABLE DOCX rebuilt from text posi
   assert.equal(data.result, '');
   assert.equal(data.sourceInfo.conversionMode, 'preserve-layout');
   assert.equal(data.sourceInfo.editableText, true);
+  assert.equal(data.sourceInfo.pageCount, 2);
   assert.equal(data.download.layoutMethod, 'editable-layout-rebuild');
+  assert.equal(data.download.imageFallbackPageCount, 0);
   const zip = new AdmZip(Buffer.from(data.download.dataBase64, 'base64'));
-  assert.equal(zip.getEntries().filter(entry => /^word\/media\/image.*\.png$/i.test(entry.entryName)).length, 0,
-    'preserve output must be editable content, not full-page images');
-  const documentXml = zip.getEntry('word/document.xml').getData().toString('utf8');
-  assert.ok(documentXml.includes('<w:tbl>'), 'the platform table must be a real Word table');
-  assert.doesNotMatch(documentXml, /w:lineRule="exact"/,
-    'exact line rule clips any inline images and renders preserved pages blank in Word');
+  assert.equal(zip.getEntries().filter(entry => entry.entryName.startsWith('word/media/')).length, 0);
+  const xml = zip.getEntry('word/document.xml').getData().toString('utf8');
+  assert.doesNotMatch(xml, /<w:drawing>/);
+  assert.match(xml, /<w:tbl>/);
+  const mammoth = require('mammoth');
+  const result = await mammoth.extractRawText({ buffer: Buffer.from(data.download.dataBase64, 'base64') });
+  assert.match(result.value, /GAHub/);
+  assert.match(result.value, /Perbandingan Platform/);
+});
+
+async function makeScannedImagePdf() {
+  const doc = new PDFDocument({ size: 'A4', margin: 0 });
+  const chunks = [];
+  doc.on('data', chunk => chunks.push(chunk));
+  const finished = new Promise((resolve, reject) => {
+    doc.on('end', resolve);
+    doc.on('error', reject);
+  });
+  const image = fs.readFileSync(path.join(__dirname, 'fixtures', 'ocr-sample.png'));
+  doc.image(image, 30, 30, { fit: [535, 782], align: 'center', valign: 'center' });
+  doc.end();
+  await finished;
+  return Buffer.concat(chunks);
+}
+
+test('Preserve Layout API OCR-reconstructs scanned pages without inserting page images', async () => {
+  const source = await makeScannedImagePdf();
+  const { response, data } = await convert({
+    file: source, filename: 'scanned-invoice.pdf', type: 'application/pdf',
+    targetFormat: 'docx', conversionMode: 'preserve'
+  });
+  assert.equal(response.status, 200);
+  assert.equal(data.success, true, data.error || 'Scanned PDF should be reconstructable through OCR');
+  assert.equal(data.sourceInfo.editableText, true);
+  assert.equal(data.download.layoutMethod, 'editable-layout-rebuild');
+  assert.equal(data.download.ocrPageCount, 1);
+  const zip = new AdmZip(Buffer.from(data.download.dataBase64, 'base64'));
+  assert.equal(zip.getEntries().filter(entry => entry.entryName.startsWith('word/media/')).length, 0);
+  const mammoth = require('mammoth');
+  const result = await mammoth.extractRawText({ buffer: Buffer.from(data.download.dataBase64, 'base64') });
+  assert.ok(result.value.trim().length > 0, 'scanned page must contain editable OCR text');
 });

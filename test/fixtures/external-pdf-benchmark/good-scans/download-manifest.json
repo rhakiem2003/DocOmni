@@ -1,0 +1,82 @@
+﻿[
+    {
+        "file":  "scan-clean-200dpi.pdf",
+        "url":  "https://filedone.ai/sample-files/sample-scanned-page.pdf",
+        "kind":  "single-page-scan-200dpi",
+        "bytes":  301060,
+        "sha256":  "79F6BF12B046AC134A11FD35758D72D39715B4FF97A2153216233413AED4B0E3",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "scan-clean-invoice-200dpi.pdf",
+        "url":  "https://filedone.ai/sample-files/sample-scanned-invoice.pdf",
+        "kind":  "invoice-scan-200dpi",
+        "bytes":  276324,
+        "sha256":  "605D7CBE6BEFF3F26DD0F11DBF23179873EE927244DBFCD0446E6052750EDE5F",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "scan-multipage-150dpi.pdf",
+        "url":  "https://filedone.ai/sample-files/sample-scanned-report-3-pages.pdf",
+        "kind":  "multipage-scan-150dpi",
+        "bytes":  377350,
+        "sha256":  "F0718A272E04FC1A5615877F019B7E8A1DE61633D58598F3C0661AACC57E9C63",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "scan-letter.pdf",
+        "url":  "https://filedone.ai/sample-files/sample-scanned-letter.pdf",
+        "kind":  "letter-scan",
+        "bytes":  202957,
+        "sha256":  "9526887B06CD7AF1967E5D6F1E1901F436B48787DB96247A7887B581374BF371",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "scan-rental-agreement.pdf",
+        "url":  "https://filedone.ai/sample-files/sample-rental-agreement-scan.pdf",
+        "kind":  "rental-agreement-scan",
+        "bytes":  394572,
+        "sha256":  "C687F5DECE5E3F158984C0D9950D4293619BFA6610223C41FA777E6D67C05136",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "scan-clean-200dpi-answer.json",
+        "url":  "https://filedone.ai/sample-files/sample-scanned-pdf.expected.json",
+        "kind":  "gold-answer-key",
+        "bytes":  3710,
+        "sha256":  "CDC0E5D6C27E10DDDDFC6A925944BDB6E3C4AE531E133D45B63551728A3FA390",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "scan-clean-invoice-200dpi-answer.json",
+        "url":  "https://filedone.ai/sample-files/sample-scanned-invoice.expected.json",
+        "kind":  "gold-answer-key",
+        "bytes":  4979,
+        "sha256":  "75DCC13C09AD3EECB027D2BA760D59E4CDBD87848B0CFEC16450705C6C02A58A",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "scan-multipage-150dpi-answer.json",
+        "url":  "https://filedone.ai/sample-files/sample-multi-page-scanned-pdf.expected.json",
+        "kind":  "gold-answer-key",
+        "bytes":  7028,
+        "sha256":  "C68680EEBBE1AD5F90C77716E245CF22ECFA14B0E44B5E2726B2659B78C8C648",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "scan-letter-answer.json",
+        "url":  "https://filedone.ai/sample-files/sample-scanned-letter.expected.json",
+        "kind":  "gold-answer-key",
+        "bytes":  3430,
+        "sha256":  "C2CF3ADA3C4BCAA314955B9FF9310C73D26DFAA446A4F47689AC6ADCE86BFC6D",
+        "status":  "downloaded"
+    },
+    {
+        "file":  "scan-rental-agreement-answer.json",
+        "url":  "https://filedone.ai/sample-files/sample-rental-agreement-scan.expected.json",
+        "kind":  "gold-answer-key",
+        "bytes":  5351,
+        "sha256":  "B63D55730C0C6778DC54492627779081F8FA4DCC2022549B6FF08F0631486A60",
+        "status":  "downloaded"
+    }
+]

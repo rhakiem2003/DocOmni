@@ -1,0 +1,123 @@
+{
+  "generatedAt": "2026-12-03T16:05:41.963Z",
+  "source": "FynePDF/FileDone public CC0 test scans",
+  "count": 5,
+  "totalPages": 8,
+  "allImageOnly": true,
+  "files": [
+    {
+      "file": "scan-clean-200dpi.pdf",
+      "bytes": 301060,
+      "pageCount": 1,
+      "textChars": 0,
+      "imageOps": 1,
+      "imageOnly": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 0,
+          "imageOps": 1,
+          "widthPoints": 595.4,
+          "heightPoints": 842,
+          "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\previews\\scan-clean-200dpi-page-1.png"
+        }
+      ]
+    },
+    {
+      "file": "scan-clean-invoice-200dpi.pdf",
+      "bytes": 276324,
+      "pageCount": 1,
+      "textChars": 0,
+      "imageOps": 1,
+      "imageOnly": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 0,
+          "imageOps": 1,
+          "widthPoints": 595.4,
+          "heightPoints": 842,
+          "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\previews\\scan-clean-invoice-200dpi-page-1.png"
+        }
+      ]
+    },
+    {
+      "file": "scan-letter.pdf",
+      "bytes": 202957,
+      "pageCount": 1,
+      "textChars": 0,
+      "imageOps": 1,
+      "imageOnly": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 0,
+          "imageOps": 1,
+          "widthPoints": 595.7,
+          "heightPoints": 841.9,
+          "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\previews\\scan-letter-page-1.png"
+        }
+      ]
+    },
+    {
+      "file": "scan-multipage-150dpi.pdf",
+      "bytes": 377350,
+      "pageCount": 3,
+      "textChars": 0,
+      "imageOps": 3,
+      "imageOnly": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 0,
+          "imageOps": 1,
+          "widthPoints": 595.7,
+          "heightPoints": 841.9,
+          "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\previews\\scan-multipage-150dpi-page-1.png"
+        },
+        {
+          "page": 2,
+          "chars": 0,
+          "imageOps": 1,
+          "widthPoints": 595.7,
+          "heightPoints": 841.9,
+          "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\previews\\scan-multipage-150dpi-page-2.png"
+        },
+        {
+          "page": 3,
+          "chars": 0,
+          "imageOps": 1,
+          "widthPoints": 595.7,
+          "heightPoints": 841.9,
+          "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\previews\\scan-multipage-150dpi-page-3.png"
+        }
+      ]
+    },
+    {
+      "file": "scan-rental-agreement.pdf",
+      "bytes": 394572,
+      "pageCount": 2,
+      "textChars": 0,
+      "imageOps": 2,
+      "imageOnly": true,
+      "pages": [
+        {
+          "page": 1,
+          "chars": 0,
+          "imageOps": 1,
+          "widthPoints": 595.7,
+          "heightPoints": 841.9,
+          "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\previews\\scan-rental-agreement-page-1.png"
+        },
+        {
+          "page": 2,
+          "chars": 0,
+          "imageOps": 1,
+          "widthPoints": 595.7,
+          "heightPoints": 841.9,
+          "preview": "C:\\Belajar di Coding Studio\\QODER VIBE CODE PROGRAM\\test\\fixtures\\external-pdf-benchmark\\good-scans\\previews\\scan-rental-agreement-page-2.png"
+        }
+      ]
+    }
+  ]
+}

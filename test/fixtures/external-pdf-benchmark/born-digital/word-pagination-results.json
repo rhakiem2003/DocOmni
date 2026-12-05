@@ -1,0 +1,368 @@
+{
+  "generatedAt": "2026-12-03T15:50:45.517Z",
+  "count": 16,
+  "exactPageCount": 13,
+  "changedPageCount": 3,
+  "results": [
+    {
+      "docx": "bank-statement-37-transactions.docx",
+      "wordPdf": "bank-statement-37-transactions-word.pdf",
+      "sourcePages": 2,
+      "wordPages": 3,
+      "pageDelta": 1,
+      "wordPdfBytes": 0,
+      "wordTextChars": 2831,
+      "firstPageText": "Account statement  Sample Bank   1 October 2026 to 31 October 2026  Not a real bank. Every name and number here is made up.  Alex Sample   Account name  Alex Sample  12 Example Street  Account number  0000 1234  Sampletown EX1 2MP  Sort code  00-00- 00  Openin",
+      "pages": [
+        {
+          "page": 1,
+          "chars": 1042
+        },
+        {
+          "page": 2,
+          "chars": 767
+        },
+        {
+          "page": 3,
+          "chars": 1022
+        }
+      ]
+    },
+    {
+      "docx": "credit-card-statement-38-rows.docx",
+      "wordPdf": "credit-card-statement-38-rows-word.pdf",
+      "sourcePages": 2,
+      "wordPages": 2,
+      "pageDelta": 0,
+      "wordPdfBytes": 0,
+      "wordTextChars": 2771,
+      "firstPageText": "Credit card statement  Sample Card   1 October 2026 to 31 October 2026  Not a real card issuer. Every name and number here is made up.  Alex Sample   Card number  **** **** **** 4321  12 Example Street   Statement date  31 October 2026  Sampletown EX1 2MP  Pay",
+      "pages": [
+        {
+          "page": 1,
+          "chars": 1744
+        },
+        {
+          "page": 2,
+          "chars": 1027
+        }
+      ]
+    },
+    {
+      "docx": "designed-essay.docx",
+      "wordPdf": "designed-essay-word.pdf",
+      "sourcePages": 6,
+      "wordPages": 6,
+      "pageDelta": 0,
+      "wordPdfBytes": 0,
+      "wordTextChars": 8530,
+      "firstPageText": "S A M P L E D O C U M E N T  Low Orbit,  High Mind  A blueprint for the century after ours  FILED   FROM   THE   GROUND   EDITION   TWO  SIX   PAGES   DISTRIBUTION   UNLIMITED  Ninety-one families own the sky. Nine billion people own  the repair. This is the a",
+      "pages": [
+        {
+          "page": 1,
+          "chars": 460
+        },
+        {
+          "page": 2,
+          "chars": 1559
+        },
+        {
+          "page": 3,
+          "chars": 1920
+        },
+        {
+          "page": 4,
+          "chars": 1700
+        },
+        {
+          "page": 5,
+          "chars": 1681
+        },
+        {
+          "page": 6,
+          "chars": 1210
+        }
+      ]
+    },
+    {
+      "docx": "document-with-images.docx",
+      "wordPdf": "document-with-images-word.pdf",
+      "sourcePages": 3,
+      "wordPages": 4,
+      "pageDelta": 1,
+      "wordPdfBytes": 0,
+      "wordTextChars": 1903,
+      "firstPageText": "Sample PDF with images  Three pages with four images: two JPEG photos, a PNG chart and a PNG with a seethrough background. Use it to test image extraction, compression and conversion.  Images  Pictures are stored inside the PDF as image data. Photos are usuall",
+      "pages": [
+        {
+          "page": 1,
+          "chars": 577
+        },
+        {
+          "page": 2,
+          "chars": 623
+        },
+        {
+          "page": 3,
+          "chars": 621
+        },
+        {
+          "page": 4,
+          "chars": 82
+        }
+      ]
+    },
+    {
+      "docx": "fillable-form.docx",
+      "wordPdf": "fillable-form-word.pdf",
+      "sourcePages": 1,
+      "wordPages": 1,
+      "pageDelta": 0,
+      "wordPdfBytes": 0,
+      "wordTextChars": 474,
+      "firstPageText": "Event registration  A sample fillable PDF form. Type in the boxes, pick from the list and tick the  options. It is a test file: nothing you enter is sent anywhere.  Your details  Full name  Email Date (YYYY-MM-DD)  Ticket  Ticket type  Meal  Regular Vegetarian",
+      "pages": [
+        {
+          "page": 1,
+          "chars": 474
+        }
+      ]
+    },
+    {
+      "docx": "invoice-7-lines.docx",
+      "wordPdf": "invoice-7-lines-word.pdf",
+      "sourcePages": 1,
+      "wordPages": 1,
+      "pageDelta": 0,
+      "wordPdfBytes": 0,
+      "wordTextChars": 987,
+      "firstPageText": "Sample Company Ltd  INVOICE  Not a real company. Every name and number here is made up.  BILLED TO   Invoice number   SAMPLE-0042  Example Client Inc   Invoice date   1 November 2026  Alex Sample   Due date   30 November 2026  40 Test Avenue, Sampletown EX4 0T",
+      "pages": [
+        {
+          "page": 1,
+          "chars": 987
+        }
+      ]
+    },
+    {
+      "docx": "multi-page-bookmarks.docx",
+      "wordPdf": "multi-page-bookmarks-word.pdf",
+      "sourcePages": 10,
+      "wordPages": 10,
+      "pageDelta": 0,
+      "wordPdfBytes": 0,
+      "wordTextChars": 7829,
+      "firstPageText": "A short guide to the PDF format  A 10-page sample PDF. It has a bookmark for every chapter and a contents list whose lines link to the pages. Use it to test splitting, deleting, reordering and extracting  pages.  Contents  1. What a PDF is  2. Pages and sizes ",
+      "pages": [
+        {
+          "page": 1,
+          "chars": 480
+        },
+        {
+          "page": 2,
+          "chars": 785
+        },
+        {
+          "page": 3,
+          "chars": 815
+        },
+        {
+          "page": 4,
+          "chars": 887
+        },
+        {
+          "page": 5,
+          "chars": 894
+        },
+        {
+          "page": 6,
+          "chars": 786
+        },
+        {
+          "page": 7,
+          "chars": 766
+        },
+        {
+          "page": 8,
+          "chars": 784
+        },
+        {
+          "page": 9,
+          "chars": 804
+        },
+        {
+          "page": 10,
+          "chars": 828
+        }
+      ]
+    },
+    {
+      "docx": "residential-lease.docx",
+      "wordPdf": "residential-lease-word.pdf",
+      "sourcePages": 2,
+      "wordPages": 2,
+      "pageDelta": 0,
+      "wordPdfBytes": 0,
+      "wordTextChars": 1917,
+      "firstPageText": "Residential lease  A made-up document for testing. No real people, companies or addresses.  This lease is made on 15 November 2026 between Example Lettings Ltd (the Landlord) and Alex Sample (the Tenant) for the flat at 12 Example Street, Sampletown EX1 2MP.  ",
+      "pages": [
+        {
+          "page": 1,
+          "chars": 1769
+        },
+        {
+          "page": 2,
+          "chars": 148
+        }
+      ]
+    },
+    {
+      "docx": "rotated-pages.docx",
+      "wordPdf": "rotated-pages-word.pdf",
+      "sourcePages": 4,
+      "wordPages": 4,
+      "pageDelta": 0,
+      "wordPdfBytes": 0,
+      "wordTextChars": 4325,
+      "firstPageText": "Sample PDF with sideways pages  Four pages. Pages 2 and 4 are turned on their side, the way they come out of a  scanner when the paper went in the wrong way. Use it to test rotating single pages.  PAGE 1, UPRIGHT  Pages and sizes  Every page in a PDF has its o",
+      "pages": [
+        {
+          "page": 1,
+          "chars": 1205
+        },
+        {
+          "page": 2,
+          "chars": 1055
+        },
+        {
+          "page": 3,
+          "chars": 1097
+        },
+        {
+          "page": 4,
+          "chars": 968
+        }
+      ]
+    },
+    {
+      "docx": "services-agreement-v1.docx",
+      "wordPdf": "services-agreement-v1-word.pdf",
+      "sourcePages": 1,
+      "wordPages": 1,
+      "pageDelta": 0,
+      "wordPdfBytes": 0,
+      "wordTextChars": 1571,
+      "firstPageText": "Services agreement  A made-up document for testing. No real people, companies or addresses.  This agreement is made on 1 November 2026 between Sample Company Ltd (the Supplier) and Example Client Inc (the Client).  1. Services  The Supplier will design, build ",
+      "pages": [
+        {
+          "page": 1,
+          "chars": 1571
+        }
+      ]
+    },
+    {
+      "docx": "services-agreement-v2.docx",
+      "wordPdf": "services-agreement-v2-word.pdf",
+      "sourcePages": 1,
+      "wordPages": 1,
+      "pageDelta": 0,
+      "wordPdfBytes": 0,
+      "wordTextChars": 1572,
+      "firstPageText": "Services agreement  A made-up document for testing. No real people, companies or addresses.  This agreement is made on 1 November 2026 between Sample Company Ltd (the Supplier) and Example Client Inc (the Client).  1. Services  The Supplier will design, build ",
+      "pages": [
+        {
+          "page": 1,
+          "chars": 1572
+        }
+      ]
+    },
+    {
+      "docx": "simple-one-page.docx",
+      "wordPdf": "simple-one-page-word.pdf",
+      "sourcePages": 1,
+      "wordPages": 1,
+      "pageDelta": 0,
+      "wordPdfBytes": 0,
+      "wordTextChars": 1639,
+      "firstPageText": "Sample PDF  A simple one-page PDF with real text, for testing uploads, viewers and converters.  What a PDF is  PDF stands for Portable Document Format. Adobe introduced it in 1993 so a document would  look the same on any computer and any printer. In 2008 it b",
+      "pages": [
+        {
+          "page": 1,
+          "chars": 1639
+        }
+      ]
+    },
+    {
+      "docx": "table-no-gridlines-15-rows.docx",
+      "wordPdf": "table-no-gridlines-15-rows-word.pdf",
+      "sourcePages": 1,
+      "wordPages": 1,
+      "pageDelta": 0,
+      "wordPdfBytes": 0,
+      "wordTextChars": 650,
+      "firstPageText": "Date   Customer   Product   Amount  2026-01-10   Globex   Pro plan   575.03  2026-01-11   Umbrella   Add-on   23.48  2026-01-12   Acme   Pro plan   684.82  2026-01-13   Acme   Team plan   704.27  2026-01-14   Initech   Team plan   539.33  2026-02-10   Umbrella",
+      "pages": [
+        {
+          "page": 1,
+          "chars": 650
+        }
+      ]
+    },
+    {
+      "docx": "two-column.docx",
+      "wordPdf": "two-column-word.pdf",
+      "sourcePages": 2,
+      "wordPages": 3,
+      "pageDelta": 1,
+      "wordPdfBytes": 0,
+      "wordTextChars": 5078,
+      "firstPageText": "The PDF format in ten short parts  A two-page sample PDF set in two columns. Use it to test reading order when you copy, convert or extract the text.  1. What a PDF is and screenshots are usually kept in a lossless  form. One page can hold many images, and the",
+      "pages": [
+        {
+          "page": 1,
+          "chars": 2993
+        },
+        {
+          "page": 2,
+          "chars": 422
+        },
+        {
+          "page": 3,
+          "chars": 1663
+        }
+      ]
+    },
+    {
+      "docx": "vendor-quote-a.docx",
+      "wordPdf": "vendor-quote-a-word.pdf",
+      "sourcePages": 1,
+      "wordPages": 1,
+      "pageDelta": 0,
+      "wordPdfBytes": 0,
+      "wordTextChars": 815,
+      "firstPageText": "Quotation  Sample Supplies Ltd   Q-2026-0417 · 10 November 2026  Not a real company. Every name and number here is made up.  Prepared for  Sample Company Ltd  Office fit-out, second floor: 12 desks  Item   Qty   Unit price   Amount  Desk, 1400 mm, oak finish  ",
+      "pages": [
+        {
+          "page": 1,
+          "chars": 815
+        }
+      ]
+    },
+    {
+      "docx": "vendor-quote-b.docx",
+      "wordPdf": "vendor-quote-b-word.pdf",
+      "sourcePages": 1,
+      "wordPages": 1,
+      "pageDelta": 0,
+      "wordPdfBytes": 0,
+      "wordTextChars": 817,
+      "firstPageText": "Quotation  Example Furnishings Co   EF-8842 · 11 November 2026  Not a real company. Every name and number here is made up.  Prepared for  Sample Company Ltd  Office fit-out, second floor: 12 desks  Item   Qty   Unit price   Amount  Desk, 1400 mm, oak finish   ",
+      "pages": [
+        {
+          "page": 1,
+          "chars": 817
+        }
+      ]
+    }
+  ]
+}

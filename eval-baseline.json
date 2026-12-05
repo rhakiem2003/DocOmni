@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-02T06:13:53.193Z",
+  "runtime": "v22.23.2",
+  "libreOffice": null,
+  "visualMetricsAvailable": false,
+  "fixtures": [
+    {
+      "fixture": "single-column.pdf",
+      "sourcePages": 1,
+      "docxPages": 1,
+      "pageCountDiff": 0,
+      "pageCountMethod": "docx-section-structure-estimate",
+      "visualSimilarityPercent": null,
+      "comparedPageCount": 0,
+      "paragraphCount": 9,
+      "paragraphsPerPage": [
+        9
+      ],
+      "mammothParagraphCount": 9,
+      "tableCount": 0,
+      "docxSectionCount": 1,
+      "error": null
+    },
+    {
+      "fixture": "two-column.pdf",
+      "sourcePages": 1,
+      "docxPages": 1,
+      "pageCountDiff": 0,
+      "pageCountMethod": "docx-section-structure-estimate",
+      "visualSimilarityPercent": null,
+      "comparedPageCount": 0,
+      "paragraphCount": 17,
+      "paragraphsPerPage": [
+        17
+      ],
+      "mammothParagraphCount": 16,
+      "tableCount": 1,
+      "docxSectionCount": 1,
+      "error": null
+    },
+    {
+      "fixture": "ruled-table.pdf",
+      "sourcePages": 1,
+      "docxPages": 1,
+      "pageCountDiff": 0,
+      "pageCountMethod": "docx-section-structure-estimate",
+      "visualSimilarityPercent": null,
+      "comparedPageCount": 0,
+      "paragraphCount": 6,
+      "paragraphsPerPage": [
+        6
+      ],
+      "mammothParagraphCount": 6,
+      "tableCount": 0,
+      "docxSectionCount": 1,
+      "error": null
+    },
+    {
+      "fixture": "unruled-table-empty-cells.pdf",
+      "sourcePages": 1,
+      "docxPages": 1,
+      "pageCountDiff": 0,
+      "pageCountMethod": "docx-section-structure-estimate",
+      "visualSimilarityPercent": null,
+      "comparedPageCount": 0,
+      "paragraphCount": 22,
+      "paragraphsPerPage": [
+        22
+      ],
+      "mammothParagraphCount": 17,
+      "tableCount": 1,
+      "docxSectionCount": 1,
+      "error": null
+    },
+    {
+      "fixture": "landscape.pdf",
+      "sourcePages": 1,
+      "docxPages": 1,
+      "pageCountDiff": 0,
+      "pageCountMethod": "docx-section-structure-estimate",
+      "visualSimilarityPercent": null,
+      "comparedPageCount": 0,
+      "paragraphCount": 3,
+      "paragraphsPerPage": [
+        3
+      ],
+      "mammothParagraphCount": 3,
+      "tableCount": 0,
+      "docxSectionCount": 1,
+      "error": null
+    },
+    {
+      "fixture": "rotate-90.pdf",
+      "sourcePages": 1,
+      "docxPages": 1,
+      "pageCountDiff": 0,
+      "pageCountMethod": "docx-section-structure-estimate",
+      "visualSimilarityPercent": null,
+      "comparedPageCount": 0,
+      "paragraphCount": 3,
+      "paragraphsPerPage": [
+        3
+      ],
+      "mammothParagraphCount": 3,
+      "tableCount": 0,
+      "docxSectionCount": 1,
+      "error": null
+    },
+    {
+      "fixture": "cropbox-shifted.pdf",
+      "sourcePages": 1,
+      "docxPages": 1,
+      "pageCountDiff": 0,
+      "pageCountMethod": "docx-section-structure-estimate",
+      "visualSimilarityPercent": null,
+      "comparedPageCount": 0,
+      "paragraphCount": 3,
+      "paragraphsPerPage": [
+        3
+      ],
+      "mammothParagraphCount": 3,
+      "tableCount": 0,
+      "docxSectionCount": 1,
+      "error": null
+    },
+    {
+      "fixture": "image-and-text.pdf",
+      "sourcePages": 1,
+      "docxPages": 1,
+      "pageCountDiff": 0,
+      "pageCountMethod": "docx-section-structure-estimate",
+      "visualSimilarityPercent": null,
+      "comparedPageCount": 0,
+      "paragraphCount": 3,
+      "paragraphsPerPage": [
+        3
+      ],
+      "mammothParagraphCount": 3,
+      "tableCount": 0,
+      "docxSectionCount": 1,
+      "error": null
+    }
+  ]
+}

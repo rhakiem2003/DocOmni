@@ -263,6 +263,13 @@ async function processDocument(req, res, defaultFormat, purpose = 'convert') {
             conversionMode: download.conversionMode,
             layoutMethod: download.layoutMethod,
             editableText: download.editableText ?? false,
+            ocrPageCount: download.ocrPageCount ?? 0,
+            ocrGeometryPageCount: download.ocrGeometryPageCount ?? 0,
+            ocrTextFallbackPageCount: download.ocrTextFallbackPageCount ?? 0,
+            ocrWordCount: download.ocrWordCount ?? 0,
+            ocrMeanConfidence: download.ocrMeanConfidence ?? null,
+            imageFallbackPageCount: download.imageFallbackPageCount ?? 0,
+            ocrFailedPages: download.ocrFailedPages || [],
             layoutPreserved: true
           },
           warnings: [...(download.warnings || [])],
@@ -270,7 +277,13 @@ async function processDocument(req, res, defaultFormat, purpose = 'convert') {
           conversionInfo: {
             mode: download.conversionMode,
             layoutMethod: download.layoutMethod,
-            editableText: download.editableText ?? false
+            editableText: download.editableText ?? false,
+            ocrPageCount: download.ocrPageCount ?? 0,
+            ocrGeometryPageCount: download.ocrGeometryPageCount ?? 0,
+            ocrTextFallbackPageCount: download.ocrTextFallbackPageCount ?? 0,
+            ocrWordCount: download.ocrWordCount ?? 0,
+            ocrMeanConfidence: download.ocrMeanConfidence ?? null,
+            imageFallbackPageCount: download.imageFallbackPageCount ?? 0,
           }
         });
       }
@@ -295,6 +308,13 @@ async function processDocument(req, res, defaultFormat, purpose = 'convert') {
           conversionMode: download.conversionMode,
           layoutMethod: download.layoutMethod,
           editableText: download.editableText ?? false,
+          ocrPageCount: download.ocrPageCount ?? 0,
+          ocrGeometryPageCount: download.ocrGeometryPageCount ?? 0,
+          ocrTextFallbackPageCount: download.ocrTextFallbackPageCount ?? 0,
+          ocrWordCount: download.ocrWordCount ?? 0,
+          ocrMeanConfidence: download.ocrMeanConfidence ?? null,
+          imageFallbackPageCount: download.imageFallbackPageCount ?? 0,
+          ocrFailedPages: download.ocrFailedPages || [],
           layoutPreserved: true
         },
         warnings,
@@ -302,7 +322,13 @@ async function processDocument(req, res, defaultFormat, purpose = 'convert') {
         conversionInfo: {
           mode: download.conversionMode,
           layoutMethod: download.layoutMethod,
-          editableText: download.editableText ?? false
+          editableText: download.editableText ?? false,
+          ocrPageCount: download.ocrPageCount ?? 0,
+          ocrGeometryPageCount: download.ocrGeometryPageCount ?? 0,
+          ocrTextFallbackPageCount: download.ocrTextFallbackPageCount ?? 0,
+          ocrWordCount: download.ocrWordCount ?? 0,
+          ocrMeanConfidence: download.ocrMeanConfidence ?? null,
+          imageFallbackPageCount: download.imageFallbackPageCount ?? 0,
         }
       });
     } catch (error) {
@@ -359,6 +385,10 @@ function validateExportTables(tables) {
   if (totalCells > MAX_EXPORT_CELLS) return 'Jumlah sel melewati batas ekspor lokal (' + MAX_EXPORT_CELLS.toLocaleString('id-ID') + ').';
   return null;
 }
+
+app.get(['/favicon.svg', '/favicon.ico'], (req, res) => {
+  res.type('image/svg+xml').sendFile(path.join(__dirname, 'favicon.svg'));
+});
 
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 

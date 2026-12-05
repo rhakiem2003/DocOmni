@@ -31,6 +31,57 @@ function scheduleTesseractWorkerRelease(worker) {
   tesseractIdleTimer.unref?.();
 }
 
+async function recognizeNumericCropsInternal(imageBuffer, targets, options = {}) {
+  const requests = Array.isArray(targets) ? targets : [];
+  if (!requests.length) return [];
+  const worker = await getTesseractWorker();
+  const results = [];
+  try {
+    for (let start = 0; start < requests.length; start += 24) {
+      const batch = requests.slice(start, start + 24);
+      const cropBuffers = await cropAndScaleImages(imageBuffer, batch.map(item => ({ rectangle: item.rectangle, scale: item.scale || 4 })));
+      for (const crop of cropBuffers) {
+        const result = await worker.recognize(crop, {
+          tessedit_pageseg_mode: '7',
+          tessedit_char_whitelist: '0123456789,.',
+          preserve_interword_spaces: '0',
+          user_defined_dpi: '300'
+        }, { text: true });
+        results.push({ text: normalizeOcrText(result.data.text).replace(/[^\d,.-]/g, '').trim(), confidence: Number(result.data.confidence) || 0 });
+      }
+    }
+    return results;
+  } finally { scheduleTesseractWorkerRelease(worker); }
+}
+
+async function recognizeTextCropsInternal(imageBuffer, targets, options = {}) {
+  const requests = Array.isArray(targets) ? targets : [];
+  if (!requests.length) return [];
+  const worker = await getTesseractWorker();
+  const results = [];
+  try {
+    for (let start = 0; start < requests.length; start += 24) {
+      const batch = requests.slice(start, start + 24);
+      const cropBuffers = await cropAndScaleImages(imageBuffer, batch.map(item => ({ rectangle: item.rectangle, scale: item.scale || 3 })));
+      for (const crop of cropBuffers) {
+        const result = await worker.recognize(crop, { tessedit_pageseg_mode: '6', preserve_interword_spaces: '1', user_defined_dpi: '300' }, { text: true });
+        results.push({ text: normalizeOcrText(result.data.text), confidence: Number(result.data.confidence) || 0 });
+      }
+    }
+    return results;
+  } finally { scheduleTesseractWorkerRelease(worker); }
+}
+
+function recognizeTextCrops(imageBuffer, targets, options = {}) {
+  const task = recognitionQueue.then(() => recognizeTextCropsInternal(imageBuffer, targets, options));
+  recognitionQueue = task.catch(() => {});
+  return task;
+}
+function recognizeNumericCrops(imageBuffer, targets, options = {}) {
+  const task = recognitionQueue.then(() => recognizeNumericCropsInternal(imageBuffer, targets, options));
+  recognitionQueue = task.catch(() => {});
+  return task;
+}
 function normalizeOcrText(value) {
   return String(value || '').replace(/\r\n?/g, '\n')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
@@ -356,8 +407,11 @@ async function recognizeImageInternal(buffer, options = {}) {
   const tesseractStartedAt = Date.now();
   try {
     for (const candidate of activeCandidates) {
-      const result = await worker.recognize(candidate.buffer, { tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' }, { text: true, tsv: true });
-      evaluate(candidate, result, 6);
+      const initialPsm = [3, 4, 6, 11, 12].includes(Number(options.pageSegmentationMode))
+        ? String(Number(options.pageSegmentationMode))
+        : '6';
+      const result = await worker.recognize(candidate.buffer, { tessedit_pageseg_mode: initialPsm, preserve_interword_spaces: '1' }, { text: true, tsv: true });
+      evaluate(candidate, result, Number(initialPsm));
     }
     const initial = [...tested].sort((a, b) => b.score - a.score);
     receiptMode = initial.some(item => isReceiptLike(item.text));
@@ -368,7 +422,7 @@ async function recognizeImageInternal(buffer, options = {}) {
     // output or a receipt transcript that has lost its item structure.
     const needsRetry = shouldRetryRecognition(first, receiptMode, firstReceipt);
     let refinementCandidate = null;
-    if (!speedMode && (receiptMode || needsRetry)) {
+    if (!options.suppressAutoRetry && !speedMode && (receiptMode || needsRetry || options.forcePsm4 === true)) {
       // One targeted PSM 4 retry replaces the former two-candidate PSM 4/3 matrix.
       const retryCandidate = receiptMode
         ? (deepCropCandidate || first?.candidate)
@@ -381,7 +435,7 @@ async function recognizeImageInternal(buffer, options = {}) {
         if (receiptMode) refinementCandidate = tested.find(item =>
           item.candidate.name === retryCandidate.name && item.pageSegmentation === 4) || null;
       }
-    } else if (speedMode && needsRetry) {
+    } else if (!options.suppressAutoRetry && speedMode && needsRetry) {
       const fallback = candidates.find(item => item.name === 'original' && item.name !== fastCandidate.name)
         || candidates.find(item => item.name === 'adaptive-threshold');
       if (fallback) {
@@ -430,6 +484,14 @@ async function recognizeImageInternal(buffer, options = {}) {
   const tesseractWords = tesseractBest.result.data.words || [];
   // Keep Tesseract's word-level geometry even when PaddleOCR wins transcript selection.
   const tesseractTsv = tesseractBest.result.data.tsv || '';
+  // Retail columns must be reconstructed in the full-frame coordinate system shared
+  // with Paddle boxes. Deep mode may select a cropped transcript; use the already-tested
+  // full-frame CLAHE pass for geometry instead of leaking crop-relative coordinates.
+  const fullFrameGeometryCandidate = tested.find(item =>
+    item.candidate.name === fastCandidate.name && item.pageSegmentation === 6
+  ) || tested.find(item => !/crop/i.test(item.candidate.name));
+  const spatialTsv = fullFrameGeometryCandidate?.result?.data?.tsv || tesseractTsv;
+  const spatialTsvVariant = fullFrameGeometryCandidate?.candidate?.name || tesseractBest.variant;
   let paddleResult = null;
   let paddleDiagnostics = { available: paddleStatus().configured, used: false, status: 'not-run' };
   const allowPaddle = options.disablePaddle !== true && (!speedMode || options.usePaddleFallback === true || process.env.DOCOMNI_PADDLE_AUTO_FALLBACK === '1');
@@ -536,8 +598,10 @@ async function recognizeImageInternal(buffer, options = {}) {
     if (receipt.noiseLines) warnings.push('Ada baris yang dicurigai sebagai artefak OCR; teks mentah tetap dipertahankan untuk pemeriksaan.');
     if (receipt.itemLines < 2) warnings.push('Baris item struk belum terdeteksi secara konsisten.');
   }
-  return {
-    text: best.text, rawText: rawText || best.text, tsv: tesseractTsv, confidence: best.confidence, warnings,
+  const response = {
+    text: best.text, rawText: rawText || best.text,
+    tsv: tesseractTsv, spatialTsv, spatialTsvVariant,
+    confidence: best.confidence, warnings,
     preprocessing: {
       ...(prepared?.metadata || {}), selectedVariant: best.variant, pageSegmentation: best.pageSegmentation,
       speedMode, ocrPassCount: diagnostics.length + (regionCropMetrics?.cropRequests || 0), durationMs: Date.now() - startedAt,
@@ -555,6 +619,14 @@ async function recognizeImageInternal(buffer, options = {}) {
     paddleLines: paddleResult?.lines || [],
     languageAudit
   };
+  // Internal layout reconstruction may refine table cells against this exact OCR frame.
+  const geometryCandidate = fullFrameGeometryCandidate || tesseractBest;
+  if (geometryCandidate?.candidate?.buffer) {
+    Object.defineProperty(response, 'geometryImageBuffer', {
+      value: geometryCandidate.candidate.buffer, enumerable: false, configurable: false
+    });
+  }
+  return response;
 }
 function recognizeImage(buffer, options = {}) {
   const task = recognitionQueue.then(() => recognizeImageInternal(buffer, options));
@@ -562,4 +634,4 @@ function recognizeImage(buffer, options = {}) {
   return task;
 }
 
-module.exports = { recognizeImage, normalizeOcrText, scoreRecognition, receiptStructureScore, isReceiptLike, shouldRetryRecognition, shouldRunPaddle };
+module.exports = { recognizeImage, recognizeNumericCrops, recognizeTextCrops, normalizeOcrText, scoreRecognition, receiptStructureScore, isReceiptLike, shouldRetryRecognition, shouldRunPaddle };

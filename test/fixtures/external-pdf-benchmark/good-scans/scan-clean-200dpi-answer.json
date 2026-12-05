@@ -1,0 +1,102 @@
+{
+  "_note": "Answer key written by scripts/make-sample-files.py, the script that drew the file: every value below is one it printed. Do not edit by hand.",
+  "sample": "sample-scanned-pdf",
+  "page": "/sample-files/sample-scanned-pdf",
+  "files": [
+    "sample-scanned-page.pdf",
+    "sample-scanned-page.jpg"
+  ],
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "fictional": true,
+  "document": "notice",
+  "language": "English",
+  "fields": {
+    "issuer": "LARKSPUR COURT RESIDENTS' ASSOCIATION",
+    "issuer_address": "Fictional association - 1 Specimen Lane, Sampleton 000 000",
+    "title": "NOTICE OF PLANNED MAINTENANCE",
+    "date": "2026-10-06",
+    "signed_by": "Sam Specimen",
+    "signer_role": "Secretary, Larkspur Court Residents' Association (fictional)"
+  },
+  "tables": [
+    {
+      "page": 1,
+      "columns": [
+        "Block",
+        "Day",
+        "Water off",
+        "Work"
+      ],
+      "rows": [
+        [
+          "A",
+          "Mon 12 Oct",
+          "09:00 - 13:00",
+          "Tank cleaning"
+        ],
+        [
+          "B",
+          "Tue 13 Oct",
+          "09:00 - 13:00",
+          "Tank cleaning"
+        ],
+        [
+          "C",
+          "Wed 14 Oct",
+          "10:00 - 15:00",
+          "Tank cleaning and pump check"
+        ],
+        [
+          "All",
+          "Thu 15 Oct",
+          "none",
+          "Stairwell lighting"
+        ]
+      ]
+    }
+  ],
+  "notes": [
+    "The page was drawn, then scanned: rendered at 200 dpi in grayscale, turned 1.5° anticlockwise, given grain and dust, and saved with no text layer. The values and the transcript are what was drawn before it was scanned."
+  ],
+  "csv": {
+    "file": "sample-scanned-pdf.expected.csv",
+    "columns": [
+      "Block",
+      "Day",
+      "Water off",
+      "Work"
+    ],
+    "rows": 4
+  },
+  "transcript": {
+    "rule": "Every line of text on each page, in the order the script drew it: a block at a time, top to bottom, a right-hand column after the left. Strings drawn one after another on the same baseline (the cells of a table row, a label and its value) are one line, joined by a space. Wrapped paragraphs keep the page's line breaks.",
+    "pages": [
+      {
+        "page": 1,
+        "lines": [
+          "LARKSPUR COURT RESIDENTS' ASSOCIATION",
+          "Fictional association - 1 Specimen Lane, Sampleton 000 000",
+          "NOTICE OF PLANNED MAINTENANCE Date: 6 October 2026",
+          "Dear residents,",
+          "The water tanks and the main stairwell lighting in all three blocks will be serviced",
+          "during the week of 12 October 2026. Water will be turned off in each block for the",
+          "hours shown below. Please store enough water for those hours and keep the stairwell",
+          "doors clear so that the contractor can work safely.",
+          "The lifts will run as normal. If you have a delivery booked for one of these days,",
+          "please tell the caretaker by Friday 9 October so that the side gate can be left open.",
+          "Block Day Water off Work",
+          "A Mon 12 Oct 09:00 - 13:00 Tank cleaning",
+          "B Tue 13 Oct 09:00 - 13:00 Tank cleaning",
+          "C Wed 14 Oct 10:00 - 15:00 Tank cleaning and pump check",
+          "All Thu 15 Oct none Stairwell lighting",
+          "Questions about this work can be sent to the association office by letter or left with",
+          "the caretaker. Thank you for your patience.",
+          "Yours sincerely,",
+          "Sam Specimen",
+          "Secretary, Larkspur Court Residents' Association (fictional)",
+          "SPECIMEN - fictional document made by filedone.ai for testing. Free to use (CC0 1.0). Page 1 of 1"
+        ]
+      }
+    ]
+  }
+}
