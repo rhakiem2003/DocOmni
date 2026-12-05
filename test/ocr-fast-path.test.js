@@ -5,7 +5,7 @@ const path = require('node:path');
 const {
   recognizeImage, shouldRetryRecognition, shouldRunPaddle,
   getImageDimensions, selectInitialPageSegmentation,
-  selectFallbackPageSegmentation, shouldPreferCoverageFallback, mergeComplementaryOcrText
+  selectFallbackPageSegmentation, shouldPreferCoverageFallback
 } = require('../ocr-engine');
 
 test('fast OCR does not retry a short but high-confidence transcript', () => {
@@ -95,33 +95,6 @@ test('coverage fallback can replace a shorter first pass only when confidence st
   assert.equal(shouldPreferCoverageFallback(null, { text: 'first-pass transcript', confidence: 90 }), false);
 });
 
-test('complementary OCR layout merge restores unique lines without duplicating shared rows', () => {
-  const primary = [
-    'INVOICE',
-    'CUSTOMER: PT MAJU BERSAMA',
-    'ITEM: MINYAK GORENG',
-    'TOTAL: 245000'
-  ].join('\n');
-  const alternate = [
-    'INVOICE',
-    'CUSTOMER: PT MAJU BERSAMA',
-    'ADDRESS: JALAN MELATI 18',
-    'ITEM: MINYAK GORENG',
-    'TOTAL: 245000',
-    'TERMS: NET 7'
-  ].join('\n');
-  const result = mergeComplementaryOcrText(primary, alternate);
-  assert.equal(result.addedLines, 2);
-  assert.deepEqual(result.text.split('\n'), [
-    'INVOICE',
-    'CUSTOMER: PT MAJU BERSAMA',
-    'ADDRESS: JALAN MELATI 18',
-    'ITEM: MINYAK GORENG',
-    'TOTAL: 245000',
-    'TERMS: NET 7'
-  ]);
-});
-
 test('small low-resolution supermarket photo uses 2x PSM6 and preserves full receipt coverage', async () => {
   const image = fs.readFileSync(path.join(__dirname, 'fixtures', 'retail-supermarket-image6.jpeg'));
   const result = await recognizeImage(image, {
@@ -145,9 +118,8 @@ test('colored background image uses block OCR and preserves all visible text row
   const text = result.text.toUpperCase();
   assert.equal(result.preprocessing.colorfulness.selectedColorLayout, 'block-psm6');
   assert.equal(result.preprocessing.pageSegmentation, 6);
-  assert.equal(result.preprocessing.layoutComparison.primaryPsm, 6);
-  assert.equal(result.preprocessing.layoutComparison.complementaryPsm, 4);
-  assert.ok(result.preprocessing.ocrPassCount >= 2);
+  assert.equal(result.preprocessing.ocrPassCount, 1);
+  assert.equal(result.preprocessing.candidatesTested, 1);
   for (const expected of [
     'NAMA PRODUK', 'MINYAK GORENG', 'JUMLAH PEMBELIAN', '12 BOTOL',
     'TOTAL PEMBAYARAN', 'INVOICE NUMBER', 'INV-2026-1842',

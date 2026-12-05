@@ -15,6 +15,57 @@ async function getPdfJs() {
   return pdfjsPromise;
 }
 
+function normalizePdfViewBox(viewBox, pageNumber = null) {
+  if (!Array.isArray(viewBox) && !ArrayBuffer.isView(viewBox)) return null;
+  if (viewBox.length < 4) {
+    throw new Error('PDF memiliki kotak halaman tidak lengkap' +
+      (pageNumber ? ' pada halaman ' + pageNumber : '') + '.');
+  }
+
+  const values = Array.from(viewBox).slice(0, 4).map(Number);
+  if (!values.every(Number.isFinite)) {
+    throw new Error('PDF memiliki koordinat kotak halaman yang bukan angka valid' +
+      (pageNumber ? ' pada halaman ' + pageNumber : '') + '.');
+  }
+
+  const [x1, y1, x2, y2] = values;
+  const normalized = [
+    Math.min(x1, x2), Math.min(y1, y2),
+    Math.max(x1, x2), Math.max(y1, y2)
+  ];
+  if (!(normalized[2] > normalized[0]) || !(normalized[3] > normalized[1])) {
+    throw new Error('PDF memiliki lebar atau tinggi kotak halaman nol/tidak valid' +
+      (pageNumber ? ' pada halaman ' + pageNumber : '') + '.');
+  }
+  return normalized;
+}
+
+function getPdfPageViewport(page, options = {}, pageNumber = null) {
+  const viewBox = normalizePdfViewBox(page && page.view, pageNumber);
+  return page.getViewport({ ...options, ...(viewBox ? { viewBox } : {}) });
+}
+
+function measureRasterImageCoverage(operatorList, viewport, OPS = {}) {
+  const fnArray = operatorList?.fnArray || [];
+  const imageOps = new Set([OPS.paintImageXObject, OPS.paintJpegXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject, OPS.paintSolidColorImageMask].filter(Number.isInteger));
+  let matrix = [1, 0, 0, 1, 0, 0]; const stack = [];
+  const pageArea = Math.max(1, Number(viewport.width) * Number(viewport.height));
+  let imageArea = 0; let largestImageArea = 0; let imageCount = 0;
+  for (let index = 0; index < fnArray.length; index += 1) {
+    const operation = fnArray[index]; const args = operatorList.argsArray?.[index];
+    if (operation === OPS.save) { stack.push(matrix.slice()); continue; }
+    if (operation === OPS.restore) { const saved = stack.pop(); if (saved) matrix = saved; continue; }
+    if (operation === OPS.transform && Array.isArray(args) && args.length >= 6) { matrix = multiplyPdfMatrices(matrix, args.slice(0, 6).map(Number)); continue; }
+    if (!imageOps.has(operation)) continue;
+    const transform = multiplyPdfMatrices(viewport.transform, matrix);
+    const corners = [[0,0],[1,0],[0,1],[1,1]].map(point => transformPdfPoint(transform, point[0], point[1]));
+    const xs = corners.map(point => point[0]); const ys = corners.map(point => point[1]);
+    const area = Math.max(0, Math.max(...xs) - Math.min(...xs)) * Math.max(0, Math.max(...ys) - Math.min(...ys));
+    if (!(area > 0)) continue;
+    imageCount += 1; imageArea += area; largestImageArea = Math.max(largestImageArea, area);
+  }
+  return { imageCount, coverageRatio: Math.min(1, imageArea / pageArea), largestCoverageRatio: Math.min(1, largestImageArea / pageArea) };
+}
 function transformTextItemToViewport(item, viewport) {
   const transform = Array.isArray(item.transform) ? item.transform : [];
   const a = Number(transform[0]) || 0;
@@ -521,23 +572,22 @@ async function renderPdfPages(input, options = {}) {
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
       const page = await pdf.getPage(pageNumber);
       try {
-        const baseViewport = page.getViewport({ scale: 1 });
+        const baseViewport = getPdfPageViewport(page, { scale: 1 }, pageNumber);
         const content = await page.getTextContent();
         const nativeText = textItemsToLines(content.items, baseViewport).trim();
         const textItemCount = (content.items || []).filter(item => String(item.str || '').trim()).length;
-        let needsOcr = nativeText.length < minNativeCharacters || textItemCount < 2;
+        let needsOcr = false;
         let imageObjectCount = 0;
-        if (needsOcr && nativeText.length > 0) {
+        let imageCoverageRatio = 0;
+        let largestImageCoverageRatio = 0;
+        if (nativeText.length < minNativeCharacters) {
           const operatorList = await page.getOperatorList();
-          const imageOps = new Set([
-            pdfjs.OPS.paintImageXObject,
-            pdfjs.OPS.paintJpegXObject,
-            pdfjs.OPS.paintInlineImageXObject,
-            pdfjs.OPS.paintImageMaskXObject,
-            pdfjs.OPS.paintSolidColorImageMask
-          ].filter(value => Number.isInteger(value)));
-          imageObjectCount = operatorList.fnArray.filter(operation => imageOps.has(operation)).length;
-          needsOcr = imageObjectCount > 0;
+          const rasterCoverage = measureRasterImageCoverage(operatorList, baseViewport, pdfjs.OPS);
+          imageObjectCount = rasterCoverage.imageCount;
+          imageCoverageRatio = rasterCoverage.coverageRatio;
+          largestImageCoverageRatio = rasterCoverage.largestCoverageRatio;
+          // A logo or small decorative image must not trigger OCR on a digital page.
+          needsOcr = imageObjectCount > 0 && (imageCoverageRatio >= 0.45 || largestImageCoverageRatio >= 0.45);
         }
         const record = {
           pageNumber,
@@ -546,6 +596,8 @@ async function renderPdfPages(input, options = {}) {
           nativeTextCharacters: nativeText.length,
           textItemCount,
           imageObjectCount,
+          imageCoverageRatio,
+          largestImageCoverageRatio,
           scanned: needsOcr,
           widthPoints: baseViewport.width,
           heightPoints: baseViewport.height,
@@ -565,7 +617,7 @@ async function renderPdfPages(input, options = {}) {
             continue;
           }
           const scale = getRenderScale(baseViewport.width, baseViewport.height, options);
-          const viewport = page.getViewport({ scale });
+          const viewport = getPdfPageViewport(page, { scale }, pageNumber);
           const width = Math.max(1, Math.ceil(viewport.width));
           const height = Math.max(1, Math.ceil(viewport.height));
           const canvas = createCanvas(width, height);
@@ -619,13 +671,13 @@ async function extractPdfTextGeometry(buffer) {
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
       const page = await pdf.getPage(pageNumber);
       try {
-        const displayViewport = page.getViewport({ scale: 1 });
+        const displayViewport = getPdfPageViewport(page, { scale: 1 }, pageNumber);
         const sourceRotation = ((Number(page.rotate) || 0) % 360 + 360) % 360;
         // Rebuild rotated PDF pages in their original media coordinate system.
         // Word paragraphs cannot rotate their glyph runs like a PDF page dictionary;
         // normalizing here keeps the converted text readable and editable.
         const baseViewport = sourceRotation
-          ? page.getViewport({ scale: 1, rotation: 0 })
+          ? getPdfPageViewport(page, { scale: 1, rotation: 0 }, pageNumber)
           : displayViewport;
         const content = await page.getTextContent();
         // Resolves page font objects and exposes vector paths without rasterizing the page.
@@ -696,6 +748,9 @@ module.exports = {
   textItemsToLines,
   getRenderScale,
   transformTextItemToViewport,
+  measureRasterImageCoverage,
+  normalizePdfViewBox,
+  getPdfPageViewport,
   mapPdfFontFamily,
   resolveTextFontStyle,
   extractPdfVectorLines,

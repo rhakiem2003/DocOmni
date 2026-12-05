@@ -4,10 +4,38 @@ const fs = require('node:fs');
 const path = require('node:path');
 const mammoth = require('mammoth');
 const ExcelJS = require('exceljs');
-const { extractDocumentText, createOutputFile } = require('../document-engine');
+const { extractDocumentText, createOutputFile, mergeNativeTextWithOcr } = require('../document-engine');
+const { measureRasterImageCoverage } = require('../pdf-render-engine');
 
 const fixture = path.join(__dirname, 'fixtures', 'GAHub-PRD-V2-Astryx-V1-1.pdf');
 
+test('PDF scan detection distinguishes page-sized raster content from small logos', () => {
+  const OPS = { save: 1, restore: 2, transform: 3, paintImageXObject: 4 };
+  const viewport = { width: 100, height: 100, transform: [1, 0, 0, 1, 0, 0] };
+  const scan = measureRasterImageCoverage({
+    fnArray: [OPS.save, OPS.transform, OPS.paintImageXObject, OPS.restore],
+    argsArray: [null, [100, 0, 0, 100, 0, 0], ['full-page-scan'], null]
+  }, viewport, OPS);
+  const logo = measureRasterImageCoverage({
+    fnArray: [OPS.save, OPS.transform, OPS.paintImageXObject, OPS.restore],
+    argsArray: [null, [20, 0, 0, 10, 5, 5], ['small-logo'], null]
+  }, viewport, OPS);
+  assert.equal(scan.coverageRatio, 1);
+  assert.equal(scan.largestCoverageRatio, 1);
+  assert.ok(logo.coverageRatio < 0.05);
+  assert.ok(logo.largestCoverageRatio < 0.05);
+});
+
+test('PDF native text remains primary and OCR contributes only missing lines', () => {
+  const native = ['INVOICE', 'Customer PT Maju Bersama', 'Total 245000'].join('\n');
+  const ocr = ['INVOICE', 'Customer PT Maju Bersama', 'Address Jalan Melati 18', 'Total 245000', 'Terms NET 7'].join('\n');
+  const result = mergeNativeTextWithOcr(native, ocr);
+  assert.equal(result.addedLines, 2);
+  assert.deepEqual(result.text.split('\n'), [
+    'INVOICE', 'Customer PT Maju Bersama', 'Address Jalan Melati 18', 'Total 245000', 'Terms NET 7'
+  ]);
+  assert.equal(result.text.includes(String.fromCharCode(92) + 'n'), false);
+});
 test('extracts the real PDF text, including body content and table text', async () => {
   const result = await extractDocumentText(fixture);
   assert.match(result.text, /GAHub/);
@@ -16,6 +44,8 @@ test('extracts the real PDF text, including body content and table text', async 
   assert.match(result.text, /Android Native/);
   assert.match(result.text, /Platform\tKeputusan\tAlasan Singkat/);
   assert.match(result.text, /Webapp PWA\tPILIH V1\tHP \+ laptop \+ tablet/);
+  assert.deepEqual(result.ocrPages, [], 'digital PDF with selectable text should not be OCRed');
+  assert.equal(result.preprocessing, null, 'digital PDF extraction should not pay OCR preprocessing cost');
   assert.doesNotMatch(result.text, /Konten dokumen berhasil diekstrak dari/);
   assert.ok(result.text.length > 1500, `expected full document text, got ${result.text.length} chars`);
 });

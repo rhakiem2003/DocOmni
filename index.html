@@ -177,7 +177,7 @@
         <section id="tab-extract" class="space-y-8 hidden" role="tabpanel">
             <div class="max-w-2xl space-y-2">
                 <h1 class="text-3xl font-bold tracking-tight text-white">OCR Gambar & Ekstraksi Teks</h1>
-                <p class="text-sm text-slate-400">Baca teks dari gambar PNG, JPG, dan WebP dengan OCR Bahasa Indonesia + Inggris. PDF digital dapat diekstrak; PDF scan belum didukung pada versi ini.</p>
+                <p class="text-sm text-slate-400">Baca teks dari gambar PNG, JPG, dan WebP dengan OCR Bahasa Indonesia + Inggris. PDF digital dapat diekstrak; OCR digunakan untuk halaman yang terdeteksi sebagai scan.</p>
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -1203,19 +1203,26 @@
             head.appendChild(headerRow);
 
             const previewLimit = 200;
+            const reviewCellMap = new Map((table.reviewCells || []).map(item => [item.rowIndex + ':' + item.columnIndex, item]));
             table.rows.slice(0, previewLimit).forEach((rowData, rowIndex) => {
                 const tr = document.createElement('tr');
                 tr.className = 'hover:bg-slate-800/40';
                 table.headers.forEach((header, columnIndex) => {
                     const td = document.createElement('td');
                     td.className = 'p-1.5 border-b border-slate-800/70';
+                    const cellReview = reviewCellMap.get(rowIndex + ':' + columnIndex);
+                    if (cellReview) td.classList.add('bg-rose-950/40');
                     const input = document.createElement('input');
                     input.type = 'text';
                     input.value = String((rowData || [])[columnIndex] ?? '');
                     input.dataset.row = String(rowIndex);
                     input.dataset.column = String(columnIndex);
                     input.className = 'w-full min-w-36 bg-slate-950/70 border border-transparent hover:border-slate-700 focus:border-emerald-500 rounded-lg px-2 py-2 text-xs text-slate-200 focus:outline-none';
-                    input.setAttribute('aria-label', 'Edit ' + header + ' baris ' + (rowIndex + 1));
+                    if (cellReview) {
+                        input.classList.add('!border-rose-500', '!bg-rose-950/60', '!text-rose-100');
+                        input.title = 'PERLU REVIEW: ' + (cellReview.reason || 'Validasi angka tidak cocok.');
+                    }
+                    input.setAttribute('aria-label', 'Edit ' + header + ' baris ' + (rowIndex + 1) + (cellReview ? ' - perlu review' : ''));
                     input.addEventListener('input', event => {
                         table.rows[rowIndex][columnIndex] = event.target.value;
                     });

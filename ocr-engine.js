@@ -146,74 +146,6 @@ function scoreRecognition(data) {
   return (Number(data.confidence) || 0) * 0.62 + wordConfidence * 0.22 +
     Math.min(8, useful / 18) + Math.min(3, lineCount * 0.25) + Math.min(3, usefulRatio * 4);
 }
-function normalizeOcrLineForMerge(line) {
-  return String(line || '').normalize('NFKC').toUpperCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
-}
-function ocrLinesMatch(left, right) {
-  const a = normalizeOcrLineForMerge(left);
-  const b = normalizeOcrLineForMerge(right);
-  if (!a || !b) return false;
-  if (a === b) return true;
-  const aTokens = new Set(a.split(' '));
-  const bTokens = new Set(b.split(' '));
-  let overlap = 0;
-  for (const token of aTokens) if (bTokens.has(token)) overlap += 1;
-  const union = new Set([...aTokens, ...bTokens]).size;
-  return overlap >= 2 && overlap / Math.max(1, union) >= 0.8;
-}
-function mergeComplementaryOcrText(primaryText, secondaryText) {
-  const primary = String(primaryText || '').replace(/\r/g, '').split('\n').map(line => line.trim()).filter(Boolean);
-  const secondary = String(secondaryText || '').replace(/\r/g, '').split('\n').map(line => line.trim()).filter(Boolean);
-  if (!primary.length) return { text: secondary.join('\n'), addedLines: secondary.length, primaryLines: 0, secondaryLines: secondary.length };
-  if (!secondary.length) return { text: primary.join('\n'), addedLines: 0, primaryLines: primary.length, secondaryLines: 0 };
-  const lcs = Array.from({ length: primary.length + 1 }, () => new Uint16Array(secondary.length + 1));
-  for (let i = primary.length - 1; i >= 0; i -= 1) {
-    for (let j = secondary.length - 1; j >= 0; j -= 1) {
-      lcs[i][j] = ocrLinesMatch(primary[i], secondary[j])
-        ? 1 + lcs[i + 1][j + 1]
-        : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
-    }
-  }
-  const anchors = [];
-  let i = 0;
-  let j = 0;
-  while (i < primary.length && j < secondary.length) {
-    if (ocrLinesMatch(primary[i], secondary[j])) {
-      anchors.push([i, j]);
-      i += 1;
-      j += 1;
-    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
-      i += 1;
-    } else {
-      j += 1;
-    }
-  }
-  const insertions = new Map();
-  const alreadyIncluded = [...primary];
-  let addedLines = 0;
-  const addBefore = (index, line) => {
-    if (alreadyIncluded.some(existing => ocrLinesMatch(existing, line))) return;
-    const group = insertions.get(index) || [];
-    if (group.some(existing => ocrLinesMatch(existing, line))) return;
-    group.push(line);
-    insertions.set(index, group);
-    alreadyIncluded.push(line);
-    addedLines += 1;
-  };
-  let secondaryCursor = 0;
-  for (const [primaryIndex, secondaryIndex] of anchors) {
-    for (let k = secondaryCursor; k < secondaryIndex; k += 1) addBefore(primaryIndex, secondary[k]);
-    secondaryCursor = secondaryIndex + 1;
-  }
-  for (let k = secondaryCursor; k < secondary.length; k += 1) addBefore(primary.length, secondary[k]);
-  const merged = [];
-  for (let index = 0; index <= primary.length; index += 1) {
-    if (insertions.has(index)) merged.push(...insertions.get(index));
-    if (index < primary.length) merged.push(primary[index]);
-  }
-  return { text: merged.join('\n'), addedLines, primaryLines: primary.length, secondaryLines: secondary.length };
-}
 
 function shouldRetryRecognition(first, receiptMode = false, receiptScore = null, context = {}) {
   if (!first) return true;
@@ -505,7 +437,7 @@ function receiptStructureScore(text, confidence) {
 async function recognizeImageInternal(buffer, options = {}) {
   const warnings = [];
   const startedAt = Date.now();
-  const stageTimings = { preprocessingMs: 0, workerInitMs: 0, tesseractMs: 0, layoutComparisonMs: 0, paddleMs: 0, regionCropMs: 0, regionOcrMs: 0 };
+  const stageTimings = { preprocessingMs: 0, workerInitMs: 0, tesseractMs: 0, paddleMs: 0, regionCropMs: 0, regionOcrMs: 0 };
   const speedMode = options.speedMode === true || (options.speedMode !== false && process.env.DOCOMNI_OCR_QUALITY_MODE !== '1');
   const directFastPath = options.directFastPath === true;
   const directDimensions = directFastPath ? getImageDimensions(buffer) : null;
@@ -598,9 +530,6 @@ async function recognizeImageInternal(buffer, options = {}) {
   let rawText = '';
   let regionRefinements = [];
   let regionCropMetrics = null;
-  let primaryLayoutPass = null;
-  let complementaryLayoutPass = null;
-  let layoutComparison = null;
   const tesseractStartedAt = Date.now();
   try {
     for (const candidate of activeCandidates) {
@@ -619,7 +548,6 @@ async function recognizeImageInternal(buffer, options = {}) {
     const initial = [...tested].sort((a, b) => b.score - a.score);
     receiptMode = initial.some(item => isReceiptLike(item.text));
     const first = initial[0];
-    primaryLayoutPass = first;
     const firstReceipt = first && isReceiptLike(first.text) ? receiptStructureScore(first.text, first.confidence) : null;
     // Fast mode should not spend a second full OCR pass merely because printed receipts
     // naturally produce modest confidence scores. Retry only for near-empty/very weak
@@ -630,23 +558,6 @@ async function recognizeImageInternal(buffer, options = {}) {
       isJpegPhoto: imageDimensions?.format === 'jpeg',
       fastPhotoMode: directFastPath && speedMode
     });
-    // Compare block and column layouts for colorful camera photos; keep the primary result and merge unique rows.
-    const hasExplicitPsm = [3, 4, 6, 11, 12].includes(Number(options.pageSegmentationMode));
-    if (directFastPath && speedMode && !options.suppressAutoRetry && !hasExplicitPsm &&
-        prepared?.metadata?.isColorful === true && Number(first?.pageSegmentation) === 6 && first?.candidate) {
-      const comparisonStartedAt = Date.now();
-      try {
-        const result = await worker.recognize(first.candidate.buffer, {
-          tessedit_pageseg_mode: '4', preserve_interword_spaces: '1'
-        }, recognitionOutputTypes);
-        evaluate(first.candidate, result, 4, Date.now() - comparisonStartedAt);
-        complementaryLayoutPass = tested[tested.length - 1];
-      } catch (error) {
-        warnings.push('Perbandingan layout OCR foto berwarna gagal; hasil utama tetap digunakan. ' + String(error.message || error).slice(0, 180));
-      } finally {
-        stageTimings.layoutComparisonMs += Date.now() - comparisonStartedAt;
-      }
-    }
     let refinementCandidate = null;
     if (!options.suppressAutoRetry && !speedMode && (receiptMode || needsRetry || options.forcePsm4 === true)) {
       // One targeted PSM 4 retry replaces the former two-candidate PSM 4/3 matrix.
@@ -688,33 +599,17 @@ async function recognizeImageInternal(buffer, options = {}) {
       }
     }
     stageTimings.tesseractMs = Date.now() - tesseractStartedAt;
-    const selectableTested = tested.filter(item => item !== complementaryLayoutPass);
-    const scoredBest = [...selectableTested].sort((a, b) => b.score - a.score)[0] || null;
-    const alternateTested = complementaryLayoutPass || (first ? tested.find(item => item !== first) : null);
-    const preferInitialCoverage = !complementaryLayoutPass && directFastPath && speedMode &&
+    const scoredBest = [...tested].sort((a, b) => b.score - a.score)[0] || null;
+    const alternateTested = first ? tested.find(item => item !== first) : null;
+    const preferInitialCoverage = directFastPath && speedMode &&
       shouldPreferCoverageFallback(alternateTested, first);
-    const preferAlternateCoverage = !complementaryLayoutPass && directFastPath && speedMode &&
+    const preferAlternateCoverage = directFastPath && speedMode &&
       shouldPreferCoverageFallback(first, alternateTested);
     coverageFallbackSelected = preferInitialCoverage || preferAlternateCoverage;
     best = preferInitialCoverage ? first
       : (preferAlternateCoverage ? alternateTested : scoredBest);
     if (best) {
       rawText = best.text;
-      if (primaryLayoutPass && complementaryLayoutPass) {
-        const withPrimary = mergeComplementaryOcrText(rawText, primaryLayoutPass.text);
-        const withComplement = mergeComplementaryOcrText(withPrimary.text, complementaryLayoutPass.text);
-        best.text = withComplement.text;
-        rawText = best.text;
-        layoutComparison = {
-          primaryPsm: primaryLayoutPass.pageSegmentation,
-          complementaryPsm: complementaryLayoutPass.pageSegmentation,
-          primaryLines: withPrimary.primaryLines,
-          complementaryLines: withComplement.secondaryLines,
-          mergedLines: withComplement.text.split('\n').filter(Boolean).length,
-          addedLines: withPrimary.addedLines + withComplement.addedLines,
-          durationMs: stageTimings.layoutComparisonMs
-        };
-      }
       if (receiptMode && !speedMode) {
         const refinementSources = [
           refinementCandidate,
@@ -887,7 +782,6 @@ async function recognizeImageInternal(buffer, options = {}) {
         saturatedPixelRatio: prepared.metadata.saturatedPixelRatio,
         selectedColorLayout: best.pageSegmentation === 6 ? 'block-psm6' : 'column-psm4'
       } : null,
-      layoutComparison,
       selectionMethod: coverageFallbackSelected ? 'photo-coverage-fallback'
         : (isReceiptLike(best.text) ? 'receipt-structure-plus-confidence' : 'ocr-confidence-and-coverage')
     },
@@ -912,7 +806,7 @@ function recognizeImage(buffer, options = {}) {
 
 module.exports = {
   recognizeImage, recognizeNumericCrops, recognizeTextCrops, normalizeOcrText,
-  scoreRecognition, receiptStructureScore, isReceiptLike, shouldRetryRecognition, mergeComplementaryOcrText,
+  scoreRecognition, receiptStructureScore, isReceiptLike, shouldRetryRecognition,
   shouldRunPaddle, getImageDimensions, selectInitialPageSegmentation,
   selectFallbackPageSegmentation, shouldPreferCoverageFallback
 };

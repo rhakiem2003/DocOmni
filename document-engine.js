@@ -21,6 +21,79 @@ const OUTPUT_MIME = {
   pdf: 'application/pdf'
 };
 
+function normalizePdfTextLine(line) {
+  return String(line || '').normalize('NFKC').toUpperCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+}
+function pdfTextLinesMatch(left, right) {
+  const a = normalizePdfTextLine(left);
+  const b = normalizePdfTextLine(right);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const aTokens = new Set(a.split(' '));
+  const bTokens = new Set(b.split(' '));
+  let overlap = 0;
+  for (const token of aTokens) if (bTokens.has(token)) overlap += 1;
+  return overlap >= 2 && overlap / Math.max(1, new Set([...aTokens, ...bTokens]).size) >= 0.8;
+}
+function mergeNativeTextWithOcr(nativeText, ocrText) {
+  const nativeLines = normalizeText(nativeText).split('\n').map(line => line.trim()).filter(Boolean);
+  const ocrLines = normalizeText(ocrText).split('\n').map(line => line.trim()).filter(Boolean);
+  if (!nativeLines.length) return { text: ocrLines.join('\n'), addedLines: ocrLines.length };
+  if (!ocrLines.length) return { text: nativeLines.join('\n'), addedLines: 0 };
+
+  const lcs = Array.from({ length: nativeLines.length + 1 }, () => new Uint16Array(ocrLines.length + 1));
+  for (let i = nativeLines.length - 1; i >= 0; i -= 1) {
+    for (let j = ocrLines.length - 1; j >= 0; j -= 1) {
+      lcs[i][j] = pdfTextLinesMatch(nativeLines[i], ocrLines[j])
+        ? 1 + lcs[i + 1][j + 1]
+        : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+    }
+  }
+
+  const anchors = [];
+  let i = 0;
+  let j = 0;
+  while (i < nativeLines.length && j < ocrLines.length) {
+    if (pdfTextLinesMatch(nativeLines[i], ocrLines[j])) {
+      anchors.push([i, j]);
+      i += 1;
+      j += 1;
+    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
+      i += 1;
+    } else {
+      j += 1;
+    }
+  }
+
+  const insertions = new Map();
+  const included = [...nativeLines];
+  let addedLines = 0;
+  const addBefore = (index, line) => {
+    if (included.some(existing => pdfTextLinesMatch(existing, line))) return;
+    const group = insertions.get(index) || [];
+    if (group.some(existing => pdfTextLinesMatch(existing, line))) return;
+    group.push(line);
+    insertions.set(index, group);
+    included.push(line);
+    addedLines += 1;
+  };
+
+  let cursor = 0;
+  for (const [nativeIndex, ocrIndex] of anchors) {
+    for (let k = cursor; k < ocrIndex; k += 1) addBefore(nativeIndex, ocrLines[k]);
+    cursor = ocrIndex + 1;
+  }
+  for (let k = cursor; k < ocrLines.length; k += 1) addBefore(nativeLines.length, ocrLines[k]);
+
+  const merged = [];
+  for (let index = 0; index <= nativeLines.length; index += 1) {
+    if (insertions.has(index)) merged.push(...insertions.get(index));
+    if (index < nativeLines.length) merged.push(nativeLines[index]);
+  }
+  return { text: merged.join('\n'), addedLines };
+}
+
 function normalizeText(value) {
   return String(value || '')
     .replace(/\r\n?/g, '\n')
@@ -95,20 +168,26 @@ async function extractPdf(buffer, options = {}) {
     }
     const result = await recognizeImage(page.image, {
       speedMode,
+      // PDF scan pages retain the established PDF OCR pipeline. The photo-fast
+      // path is reserved for standalone image uploads in Extract Text.
       disablePaddle: speedMode,
       usePaddleFallback: !speedMode
     });
     const recognizedText = normalizeText(result.text);
-    const pageText = recognizedText || page.nativeText;
+    const nativeText = normalizeText(page.nativeText);
+    const pageText = nativeText && recognizedText
+      ? mergeNativeTextWithOcr(nativeText, recognizedText).text
+      : (nativeText || recognizedText);
     pageTexts.push(pageText);
     if (Number.isFinite(Number(result.confidence))) confidences.push(Number(result.confidence));
     const pageWarnings = (result.warnings || []).map(message => 'Halaman ' + page.pageNumber + ': ' + message);
     warnings.push(...pageWarnings);
     ocrPages.push({
       pageNumber: page.pageNumber,
-      text: recognizedText,
+      text: pageText,
+      ocrText: recognizedText,
       rawText: normalizeText(result.rawText || recognizedText),
-      nativeText: page.nativeText,
+      nativeText,
       confidence: result.confidence,
       tsv: result.tsv || '',
       preprocessing: result.preprocessing || null,
@@ -356,4 +435,4 @@ async function createOutputFile(format, text, sourceName) {
   };
 }
 
-module.exports = { extractDocumentText, createOutputFile, createConversionWorkbook, SUPPORTED_INPUTS, OUTPUT_MIME };
+module.exports = { extractDocumentText, createOutputFile, createConversionWorkbook, mergeNativeTextWithOcr, SUPPORTED_INPUTS, OUTPUT_MIME };

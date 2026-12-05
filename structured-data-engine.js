@@ -10,6 +10,7 @@ const { extractDocumentText } = require('./document-engine');
 const { analyzeReceipt, detectReceiptTablesFromText: detectReceiptTables } = require('./receipt-understanding');
 const { parseRetailReceipt, toRetailTable, toRetailSummaryTable, toGenericReceiptItemDataset } = require('./retail-receipt-parser');
 const { classifyDocumentType } = require('./document-classifier');
+const { parseNumber: parseOcrNumber } = require('./ocr-table-engine');
 
 const SUPPORTED_DATA_INPUTS = new Set(['.pdf', '.docx', '.xlsx', '.xlsm', '.pptx', '.csv', '.tsv', '.txt', '.md', '.png', '.jpg', '.jpeg', '.webp']);
 
@@ -56,6 +57,190 @@ function isBlankRow(row) {
   return !row.some(value => String(value == null ? '' : value).trim() !== '');
 }
 
+const NUMERIC_COLUMN_HEADER = /\b(?:amount|amt|qty|quantity|price|harga|nilai|nominal|saldo|balance|debit|credit|jumlah|total|aktiva|passiva|pasiva|hutang|utang|modal|laba|pendapatan|biaya|tax|pajak|revenue|expense|cost|profit)\b|\b(?:19|20)\d{2}\b/i;
+const IDENTIFIER_COLUMN_HEADER = /\b(?:id|kode|code|invoice|faktur|no|nomor|tanggal|date|phone|telp|telephone|postal|zip|rekening|account|akun|npwp|sku|barcode|serial|reference|ref)\b/i;
+
+function sanitizeOcrNumericCell(value, options = {}) {
+  const original = String(value == null ? '' : value).trim();
+  const source = original
+    .replace(/^(?:Rp\.?|IDR|USD|EUR|SGD|AUD|MYR|JPY|CNY)\s*/i, '')
+    .replace(/^\p{Sc}\s*/u, '')
+    .replace(/\s*(?:IDR|USD|EUR|SGD|AUD|MYR|JPY|CNY)$/i, '')
+    .replace(/\s*\p{Sc}$/u, '');
+  // During column inference, reject ordinary prose. Once a column is confirmed numeric,
+  // apply OCR character cleanup to the complete cell before storing it.
+  const numericGlyphOnly = /^[SOle0-9.,()\-\s]+$/.test(source);
+  if (options.numericColumn !== true && !numericGlyphOnly) {
+    return { original, text: original, number: null, changed: false };
+  }
+  const mapped = source.replace(/S/g, '5').replace(/O/g, '0').replace(/l/g, '1').replace(/e/g, '3');
+  const sanitized = mapped.replace(/[^0-9.,()\-]/g, '');
+  const validShape = /^(?:-?\d[\d.,]*|\(\d[\d.,]*\))$/.test(sanitized);
+  const number = validShape ? parseOcrNumber(sanitized) : null;
+  return { original, text: sanitized, number: Number.isFinite(number) ? number : null, changed: sanitized !== original };
+}
+function inferNumericColumns(headers, rows) {
+  const width = Math.max(headers?.length || 0, ...((rows || []).map(row => row?.length || 0)), 0);
+  const columns = [];
+  for (let columnIndex = 0; columnIndex < width; columnIndex += 1) {
+    const header = String(headers?.[columnIndex] || '').trim();
+    if (IDENTIFIER_COLUMN_HEADER.test(header)) continue;
+    const values = (rows || []).map(row => row?.[columnIndex]).filter(value => value != null && String(value).trim() !== '');
+    if (!values.length) continue;
+    const parsed = values.map(value => sanitizeOcrNumericCell(value));
+    const validCount = parsed.filter(value => value.number != null).length;
+    if (!validCount) continue;
+    const ratio = validCount / values.length;
+    const explicitNumericHeader = NUMERIC_COLUMN_HEADER.test(header);
+    const allLeadingZeroCodes = values.every(value => /^0\d+$/.test(String(value).trim()));
+    const longDigitIdentifiers = values.every(value => /^\d{12,}$/.test(String(value).trim()));
+    if (allLeadingZeroCodes && !explicitNumericHeader) continue;
+    if (longDigitIdentifiers && !explicitNumericHeader) continue;
+    if (ratio >= (explicitNumericHeader ? 0.5 : 0.8)) columns.push(columnIndex);
+  }
+  return columns;
+}
+
+function normalizeNumericColumns(headers, sourceRows) {
+  const rows = (sourceRows || []).map(row => [...row]);
+  const numericColumns = inferNumericColumns(headers, rows);
+  const reviewCells = [];
+  const corrections = [];
+  for (const columnIndex of numericColumns) {
+    for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+      const raw = rows[rowIndex][columnIndex];
+      if (raw == null || String(raw).trim() === '') continue;
+      const normalized = sanitizeOcrNumericCell(raw, { numericColumn: true });
+      if (normalized.number == null) {
+        rows[rowIndex][columnIndex] = normalized.text;
+        reviewCells.push({ type: 'numeric-normalization', rowIndex, columnIndex, header: String(headers?.[columnIndex] || ''), value: normalized.text, sourceValue: normalized.original, reason: 'Kolom ini terdeteksi sebagai angka, tetapi nilainya tidak dapat diparse dengan aman.' });
+      } else {
+        rows[rowIndex][columnIndex] = normalized.number;
+        if (normalized.changed && corrections.length < 500) corrections.push({ rowIndex, columnIndex, header: String(headers?.[columnIndex] || ''), sourceValue: normalized.original, normalizedText: normalized.text, numericValue: normalized.number });
+      }
+    }
+  }
+  return { rows, numericColumns, reviewCells, corrections };
+}
+
+function normalizeFinancialLabel(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+const FINANCIAL_METRIC_ALIASES = {
+  totalAssets: ['total aktiva', 'total assets'],
+  totalPassiva: ['total passiva', 'total pasiva', 'total liabilities and equity'],
+  currentYearEarnings: ['laba tahun berjalan', 'profit for current year'],
+  afterTaxProfit: ['laba setelah pajak', 'profit after tax', 'net profit after tax'],
+  grossProfit: ['laba kotor', 'gross profit'],
+  revenue: ['total pendapatan gross angkutan', 'total pendapatan', 'gross revenue', 'revenue', 'pendapatan'],
+  directCosts: ['total biaya langsung', 'biaya langsung', 'direct costs']
+};
+
+function findFinancialMetricRow(tables, metric) {
+  const aliases = FINANCIAL_METRIC_ALIASES[metric] || [];
+  const candidates = [];
+  for (const table of tables || []) {
+    for (let rowIndex = 0; rowIndex < (table.rows || []).length; rowIndex += 1) {
+      const label = normalizeFinancialLabel(table.rows[rowIndex]?.[0]);
+      if (!label) continue;
+      let aliasScore = 0;
+      aliases.forEach((aliasValue, index) => {
+        const alias = normalizeFinancialLabel(aliasValue);
+        if (label === alias) aliasScore = Math.max(aliasScore, 100 + alias.length - index);
+        else if (label.endsWith(' ' + alias)) aliasScore = Math.max(aliasScore, 70 + alias.length - index);
+      });
+      if (!aliasScore) continue;
+      const tableName = normalizeFinancialLabel(table.name);
+      const preferred = metric === 'totalAssets' || metric === 'totalPassiva' || metric === 'currentYearEarnings'
+        ? tableName.includes('neraca') : tableName.includes('laba rugi');
+      candidates.push({ table, rowIndex, row: table.rows[rowIndex], label: table.rows[rowIndex]?.[0], score: aliasScore + (preferred ? 8 : 0) });
+    }
+  }
+  return candidates.sort((a, b) => b.score - a.score)[0] || null;
+}
+
+function metricPeriodValues(metricRow) {
+  const output = new Map();
+  if (!metricRow) return output;
+  const headers = metricRow.table.headers || [];
+  for (let columnIndex = 1; columnIndex < Math.min(headers.length, metricRow.row.length); columnIndex += 1) {
+    const header = String(headers[columnIndex] || '');
+    const year = header.match(/\b(?:19|20)\d{2}\b/);
+    const key = year ? year[0] : 'column:' + columnIndex;
+    const normalized = sanitizeOcrNumericCell(metricRow.row[columnIndex], { numericColumn: true });
+    output.set(key, { columnIndex, value: normalized.number });
+  }
+  return output;
+}
+
+function validateFinancialStatementTables(tables) {
+  const sourceTables = Array.isArray(tables) ? tables : [];
+  for (const table of sourceTables) {
+    table.reviewCells = (table.reviewCells || []).filter(item => item.type !== 'financial-validation');
+    table.warnings = (table.warnings || []).filter(item => !String(item).startsWith('Validasi aritmatika '));
+    table.reviewRequired = Boolean(table.baseReviewRequired || table.reviewCells.length || table.warnings.length);
+  }
+  const metrics = {
+    assets: findFinancialMetricRow(sourceTables, 'totalAssets'),
+    passiva: findFinancialMetricRow(sourceTables, 'totalPassiva'),
+    afterTax: findFinancialMetricRow(sourceTables, 'afterTaxProfit'),
+    currentYear: findFinancialMetricRow(sourceTables, 'currentYearEarnings'),
+    grossProfit: findFinancialMetricRow(sourceTables, 'grossProfit'),
+    revenue: findFinancialMetricRow(sourceTables, 'revenue'),
+    directCosts: findFinancialMetricRow(sourceTables, 'directCosts')
+  };
+  const definitions = [
+    { id: 'assets-equal-passiva', label: 'Total Aktiva = Total Passiva', operands: ['assets', 'passiva'], calculate: values => values[0] - values[1] },
+    { id: 'after-tax-equal-current-year', label: 'Laba Setelah Pajak = Laba tahun berjalan', operands: ['afterTax', 'currentYear'], calculate: values => values[0] - values[1] },
+    { id: 'gross-profit-equation', label: 'Laba Kotor = Pendapatan - Biaya Langsung', operands: ['grossProfit', 'revenue', 'directCosts'], calculate: values => values[0] - (values[1] - values[2]) }
+  ];
+  const checks = []; const warnings = [];
+  for (const definition of definitions) {
+    const rows = definition.operands.map(key => metrics[key]);
+    if (rows.some(row => !row)) continue;
+    const periodMaps = rows.map(metricPeriodValues);
+    const commonPeriods = [...periodMaps[0].keys()].filter(key => periodMaps.every(map => map.has(key)));
+    for (const period of commonPeriods) {
+      const values = periodMaps.map(map => map.get(period).value);
+      if (!values.every(Number.isFinite)) {
+        const reason = definition.label + ' belum dapat diverifikasi untuk periode ' + period + ' karena satu atau lebih nilai sumber tidak tersedia atau bukan angka.';
+        checks.push({ id: definition.id, label: definition.label, period, status: 'not-checkable', values, reason });
+        rows.forEach((metricRow, index) => {
+          if (Number.isFinite(values[index])) return;
+          const periodCell = periodMaps[index].get(period);
+          const review = { type: 'financial-validation', checkId: definition.id, status: 'not-checkable', rowIndex: metricRow.rowIndex, columnIndex: periodCell.columnIndex, header: metricRow.table.headers?.[periodCell.columnIndex] || period, label: String(metricRow.label || ''), value: metricRow.row[periodCell.columnIndex], reason };
+          const duplicate = metricRow.table.reviewCells.some(item => item.type === review.type && item.checkId === review.checkId && item.rowIndex === review.rowIndex && item.columnIndex === review.columnIndex);
+          if (!duplicate) metricRow.table.reviewCells.push(review);
+          metricRow.table.reviewRequired = true;
+          const warning = 'Validasi aritmatika ' + definition.label + ' belum dapat diverifikasi pada periode ' + period + '; sel sumber yang tidak terbaca ditandai perlu review.';
+          if (!metricRow.table.warnings.includes(warning)) metricRow.table.warnings.push(warning);
+        });
+        warnings.push(reason);
+        continue;
+      }
+      const difference = Number(definition.calculate(values).toFixed(6));
+      const tolerance = Math.max(1, Math.max(...values.map(Math.abs)) * 0.000001);
+      const passed = Math.abs(difference) <= tolerance;
+      checks.push({ id: definition.id, label: definition.label, period, status: passed ? 'passed' : 'review', values, difference, tolerance });
+      if (passed) continue;
+      const reason = definition.label + ' tidak cocok untuk periode ' + period + ' (selisih ' + difference + '). Periksa angka sumber sebelum digunakan.';
+      rows.forEach((metricRow, index) => {
+        const periodCell = periodMaps[index].get(period);
+        const review = { type: 'financial-validation', checkId: definition.id, rowIndex: metricRow.rowIndex, columnIndex: periodCell.columnIndex, header: metricRow.table.headers?.[periodCell.columnIndex] || period, label: String(metricRow.label || ''), value: values[index], difference, reason };
+        const duplicate = metricRow.table.reviewCells.some(item => item.type === review.type && item.checkId === review.checkId && item.rowIndex === review.rowIndex && item.columnIndex === review.columnIndex);
+        if (!duplicate) metricRow.table.reviewCells.push(review);
+        metricRow.table.reviewRequired = true;
+      });
+      const warning = 'Validasi aritmatika ' + definition.label + ' gagal pada periode ' + period + '; sel terkait ditandai perlu review.';
+      warnings.push(warning);
+      rows.forEach(metricRow => { if (!metricRow.table.warnings.includes(warning)) metricRow.table.warnings.push(warning); });
+    }
+  }
+  const reviewRequiredCount = sourceTables.reduce((sum, table) => sum + table.reviewCells.filter(item => item.type === 'financial-validation').length, 0);
+  return { applicable: checks.length > 0, status: checks.some(item => item.status === 'review' || item.status === 'not-checkable') ? 'review' : (checks.some(item => item.status === 'passed') ? 'passed' : 'not-checkable'), checks, warnings, reviewRequiredCount };
+}
+
 function looksNumeric(value) {
   const text = String(value == null ? '' : value).trim();
   if (!text) return true;
@@ -92,8 +277,11 @@ function buildDatasetTable(name, rawRows, metadata = {}) {
     return count === 1 ? header : header + ' (' + count + ')';
   });
   const dataRows = headerDetected ? rows.slice(1) : rows;
-  const normalizedRows = dataRows.map(row => row.slice(0, width));
+  const sourceRows = dataRows.map(row => row.slice(0, width));
+  const numericNormalization = normalizeNumericColumns(uniqueHeaders, sourceRows);
+  const normalizedRows = numericNormalization.rows;
   const warnings = [...(metadata.warnings || [])];
+  if (numericNormalization.reviewCells.length) warnings.push(numericNormalization.reviewCells.length + ' sel di kolom angka belum dapat dinormalisasi dan perlu ditinjau.');
   if (!headerDetected) warnings.push('Header kolom tidak terdeteksi dengan yakin; nama Column 1, Column 2, dan seterusnya dibuat sementara.');
   if (!normalizedRows.length) warnings.push('Tabel hanya berisi header atau tidak memiliki baris data.');
 
@@ -102,11 +290,15 @@ function buildDatasetTable(name, rawRows, metadata = {}) {
     name: name || ('Table ' + (metadata.index || 1)),
     headers: uniqueHeaders,
     rows: normalizedRows,
+    numericColumns: numericNormalization.numericColumns,
+    numericNormalization: { corrections: numericNormalization.corrections, reviewRequiredCount: numericNormalization.reviewCells.length },
+    reviewCells: numericNormalization.reviewCells,
     rowCount: normalizedRows.length,
     columnCount: uniqueHeaders.length,
     extractionMethod: metadata.extractionMethod || 'table-parser',
     confidence: metadata.confidence == null ? null : metadata.confidence,
-    reviewRequired: metadata.reviewRequired == null ? warnings.length > 0 : Boolean(metadata.reviewRequired),
+    baseReviewRequired: Boolean(metadata.reviewRequired) || warnings.length > 0 || numericNormalization.reviewCells.length > 0,
+    reviewRequired: Boolean(metadata.reviewRequired) || warnings.length > 0 || numericNormalization.reviewCells.length > 0,
     headerDetected,
     source: metadata.source || null,
     warnings
@@ -455,6 +647,37 @@ function detectReceiptTablesFromText(text) {
   return tables;
 }
 
+function trimWorksheetMargins(rows) {
+  const sourceRows = Array.isArray(rows) ? rows : [];
+  let firstColumn = Infinity; let lastColumn = -1;
+  for (const row of sourceRows) for (let column = 0; column < row.length; column += 1) {
+    if (String(row[column] == null ? '' : row[column]).trim() === '') continue;
+    firstColumn = Math.min(firstColumn, column); lastColumn = Math.max(lastColumn, column);
+  }
+  if (lastColumn < firstColumn) return sourceRows.map(() => []);
+  return sourceRows.map(row => row.slice(firstColumn, lastColumn + 1));
+}
+
+function findWorksheetHeaderRow(rows) {
+  const sourceRows = Array.isArray(rows) ? rows : [];
+  const hints = /\b(?:keterangan|description|deskripsi|particulars?|item|product|name|nama|account|akun|date|tanggal|invoice|code|kode|id|qty|quantity|price|harga|amount|nominal|nilai|saldo|balance|debit|credit|platform|vendor|customer|city|country|year|period|value|total)\b/i;
+  let best = null;
+  const searchLimit = Math.min(sourceRows.length - 1, 30);
+  for (let rowIndex = 0; rowIndex < searchLimit; rowIndex += 1) {
+    const values = sourceRows[rowIndex].map(value => String(value == null ? '' : value).trim()).filter(Boolean);
+    if (values.length < 2) continue;
+    const joined = values.join(' ');
+    const hasHint = hints.test(joined);
+    const hasPeriod = values.some(value => /\b(?:19|20)\d{2}\b/.test(value));
+    if (!hasHint && !hasPeriod) continue;
+    const followingRows = sourceRows.slice(rowIndex + 1, rowIndex + 10)
+      .filter(row => row.filter(value => String(value == null ? '' : value).trim() !== '').length >= 2).length;
+    if (!followingRows) continue;
+    const score = values.length * 2 + (hasHint ? 8 : 0) + (hasPeriod ? 6 : 0) + Math.min(6, followingRows * 1.5);
+    if (!best || score > best.score) best = { rowIndex, score };
+  }
+  return best ? best.rowIndex : -1;
+}
 async function extractWorkbookTables(buffer) {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
@@ -467,14 +690,20 @@ async function extractWorkbookTables(buffer) {
       for (let column = 1; column <= maxColumns; column++) values.push(stringifyCell(row.getCell(column).value));
       rawRows.push(values);
     });
-    const table = buildDatasetTable(sheet.name, rawRows, {
-      index: tables.length + 1, extractionMethod: 'native-spreadsheet-cells', confidence: null, reviewRequired: false, warnings: []
+    const trimmedRows = trimWorksheetMargins(rawRows);
+    const headerRowIndex = findWorksheetHeaderRow(trimmedRows);
+    const hasDetectedHeader = headerRowIndex >= 0;
+    const tableRows = hasDetectedHeader ? trimmedRows.slice(headerRowIndex) : trimmedRows;
+    const preambleRows = hasDetectedHeader ? trimmedRows.slice(0, headerRowIndex).filter(row => !isBlankRow(row)) : [];
+    const table = buildDatasetTable(sheet.name, tableRows, {
+      index: tables.length + 1, extractionMethod: 'native-spreadsheet-cells', confidence: null,
+      headerDetected: hasDetectedHeader ? true : undefined, reviewRequired: false, warnings: [],
+      source: { worksheet: sheet.name, headerRowIndex: hasDetectedHeader ? headerRowIndex + 1 : null, preambleRows }
     });
     if (table) tables.push(table);
   }
   return tables;
 }
-
 async function extractStructuredData(input, fileName, options = {}) {
   const sourceName = Buffer.isBuffer(input) ? String(fileName || '') : String(input);
   const extension = path.extname(sourceName).toLowerCase();
@@ -729,6 +958,9 @@ async function extractStructuredData(input, fileName, options = {}) {
     }
   }
 
+  const financialValidation = validateFinancialStatementTables(tables);
+  warnings.push(...financialValidation.warnings);
+
   if (!classificationText) {
     classificationText = tables.map(table => [
       table.name || '',
@@ -754,9 +986,11 @@ async function extractStructuredData(input, fileName, options = {}) {
     imageSourceDetection,
     rawOcrText,
     documentClassification,
+    financialValidation: financialValidation.applicable ? financialValidation : null,
     receiptAnalysis
   };
-  return { success: true, tables, warnings, sourceInfo, extractionMethod, receiptAnalysis, retailReceiptAnalysis };
+  return { success: true, tables, warnings, sourceInfo, extractionMethod, receiptAnalysis, retailReceiptAnalysis,
+    financialValidation: financialValidation.applicable ? financialValidation : null };
 }
 
 function safeSheetName(name, index, existing) {
@@ -782,6 +1016,7 @@ async function createStructuredExport(format, tables, sourceInfo = {}, selectedT
   const target = String(format || 'xlsx').toLowerCase().replace(/^\./, '');
   const validTables = Array.isArray(tables) ? tables : [];
   if (!validTables.length) throw new Error('Tidak ada tabel untuk diekspor.');
+  const financialValidation = validateFinancialStatementTables(validTables);
   const sourceFilename = String(sourceInfo.filename || 'extracted-data');
   const base = path.basename(sourceFilename, path.extname(sourceFilename));
   const safeBase = base.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'extracted-data';
@@ -806,18 +1041,32 @@ async function createStructuredExport(format, tables, sourceInfo = {}, selectedT
     workbook.creator = 'DocOmni';
     workbook.subject = 'Structured document data extraction';
     workbook.created = new Date();
-    const existing = new Set(['extraction notes']);
+    const existing = new Set(['extraction notes', 'cell review']);
+    const tableSheets = [];
 
     for (let index = 0; index < validTables.length; index++) {
       const table = validTables[index];
       const sheet = workbook.addWorksheet(safeSheetName(table.name, index + 1, existing));
+      tableSheets.push(sheet);
       const headers = Array.isArray(table.headers) ? table.headers : [];
       sheet.addRow(headers);
       sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
       sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF263B63' } };
       sheet.views = [{ state: 'frozen', ySplit: 1 }];
       sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: Math.max(1, (table.rows || []).length + 1), column: Math.max(1, headers.length) } };
-      for (const row of (table.rows || [])) sheet.addRow(headers.map((_, column) => safeXlsxCellValuePlain((row || [])[column])));
+      const numericColumns = inferNumericColumns(headers, table.rows || []);
+      for (const sourceRow of (table.rows || [])) {
+        const values = headers.map((_, column) => {
+          const value = (sourceRow || [])[column];
+          if (numericColumns.includes(column)) {
+            const normalized = sanitizeOcrNumericCell(value, { numericColumn: true });
+            return normalized.number == null ? safeXlsxCellValuePlain(value) : normalized.number;
+          }
+          return safeXlsxCellValuePlain(value);
+        });
+        const excelRow = sheet.addRow(values);
+        numericColumns.forEach(column => { const cell = excelRow.getCell(column + 1); if (typeof cell.value === 'number') cell.numFmt = '#,##0'; });
+      }
       headers.forEach((header, column) => {
         const values = [String(header), ...(table.rows || []).slice(0, 100).map(row => String((row || [])[column] == null ? '' : (row || [])[column]))];
         sheet.getColumn(column + 1).width = Math.min(45, Math.max(12, ...values.map(value => Math.min(45, value.length + 2))));
@@ -858,6 +1107,25 @@ async function createStructuredExport(format, tables, sourceInfo = {}, selectedT
       analysis.columns.forEach((column, index) => { column.width = [18, 24, 16, 18, 24, 20, 54, 70][index] || 24; });
       analysis.views = [{ state: 'frozen', ySplit: 1 }];
     }
+    const cellReviewRows = [];
+    validTables.forEach((table, tableIndex) => {
+      const sheet = tableSheets[tableIndex];
+      for (const review of table.reviewCells || []) {
+        const cell = sheet.getCell(Number(review.rowIndex) + 2, Number(review.columnIndex) + 1);
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFE4EC' } };
+        cell.font = { ...(cell.font || {}), color: { argb: 'FF9F1239' }, bold: true };
+        cell.note = 'PERLU REVIEW: ' + String(review.reason || 'Nilai perlu diverifikasi.');
+        cellReviewRows.push([sheet.name, cell.address, String(review.label || ''), String(cell.value ?? ''), String(review.checkId || 'numeric-normalization'), String(review.reason || '')]);
+      }
+    });
+    if (cellReviewRows.length) {
+      const reviewSheet = workbook.addWorksheet('Cell Review');
+      reviewSheet.addRows([['Worksheet', 'Cell', 'Field', 'Value', 'Validation', 'Reason'], ...cellReviewRows]);
+      reviewSheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      reviewSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF9F1239' } };
+      reviewSheet.columns.forEach((column, index) => { column.width = [28, 12, 30, 20, 30, 90][index] || 24; });
+      reviewSheet.views = [{ state: 'frozen', ySplit: 1 }];
+    }
     buffer = Buffer.from(await workbook.xlsx.writeBuffer());
     mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
     filename = safeBase + '.xlsx';
@@ -897,7 +1165,8 @@ function safeXlsxCellValuePlain(value) {
 
 module.exports = { classifyImageSource,
   SUPPORTED_DATA_INPUTS, buildDatasetTable, parseCsvText, detectTablesFromText, parseOcrTsv,
-  detectOcrTables, parseOcrTsvTokens, detectReceiptTablesFromText: detectReceiptTables, extractStructuredData, createStructuredExport, extractPptxTables, extractWordTablesFromHtml
+  detectOcrTables, parseOcrTsvTokens, detectReceiptTablesFromText: detectReceiptTables, extractStructuredData, createStructuredExport, extractPptxTables, extractWordTablesFromHtml,
+  buildDatasetTable, sanitizeOcrNumericCell, inferNumericColumns, validateFinancialStatementTables
 };
 
 

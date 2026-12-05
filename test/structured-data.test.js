@@ -8,10 +8,114 @@ const PptxGenJS = require('pptxgenjs');
 const { analyzeReceipt } = require('../receipt-understanding');
 const {
   parseCsvText, detectTablesFromText, parseOcrTsv, detectOcrTables, detectReceiptTablesFromText,
-  extractStructuredData, createStructuredExport
+  extractStructuredData, createStructuredExport, buildDatasetTable, sanitizeOcrNumericCell, validateFinancialStatementTables
 } = require('../structured-data-engine');
 
 const pdfFixture = path.join(__dirname, 'fixtures', 'GAHub-PRD-V2-Astryx-V1-1.pdf');
+
+test('normalizes OCR number glyphs only in columns supported by numeric evidence', () => {
+  assert.equal(sanitizeOcrNumericCell('S.000').number, 5000);
+  assert.equal(sanitizeOcrNumericCell('O500').number, 500);
+  assert.equal(sanitizeOcrNumericCell('l.250').number, 1250);
+  assert.equal(sanitizeOcrNumericCell('e.250').number, 3250);
+  assert.equal(sanitizeOcrNumericCell('S').number, 5);
+  assert.equal(sanitizeOcrNumericCell('O').number, 0);
+  assert.equal(sanitizeOcrNumericCell('Webapp PWA').number, null);
+  assert.equal(sanitizeOcrNumericCell('$1,000', { numericColumn: true }).number, 1000);
+  assert.equal(sanitizeOcrNumericCell('AMOUNT S.000', { numericColumn: true }).number, 5000);
+  const table = buildDatasetTable('Statement', [
+    ['Account ID', "REAL. DES' 2025", 'Amount', 'Date'],
+    ['001234', 'S.000', 'l.250', '2025-12-31'],
+    ['000045', 'O500', 'e.250', '2025-12-30']
+  ], { headerDetected: true, reviewRequired: true });
+  assert.deepEqual(table.rows, [
+    ['001234', 5000, 1250, '2025-12-31'],
+    ['000045', 500, 3250, '2025-12-30']
+  ]);
+  assert.deepEqual(table.numericColumns, [1, 2]);
+  assert.equal(table.numericNormalization.corrections.length, 4);
+  const labels = buildDatasetTable('Labels', [['Description'], ['Webapp PWA'], ['Milo']], { headerDetected: true });
+  assert.deepEqual(labels.rows, [['Webapp PWA'], ['Milo']]);
+  assert.deepEqual(labels.numericColumns, []);
+});
+
+test('validates financial statement equations and flags mismatched cells', () => {
+  const balance = buildDatasetTable('Neraca', [
+    ['Keterangan', "REAL. DES' 2023", "REAL. DES' 2024"],
+    ['TOTAL AKTIVA', '1000', '1200'],
+    ['TOTAL PASSIVA', '1000', '1100'],
+    ['Laba tahun berjalan', '500', '600']
+  ], { headerDetected: true, reviewRequired: true });
+  const income = buildDatasetTable('Laba Rugi', [
+    ['Keterangan', "REAL. DES' 2023", "REAL. DES' 2024"],
+    ['Total Pendapatan Gross Angkutan', '1000', '1200'],
+    ['Total Biaya Langsung', '600', '700'],
+    ['Laba Kotor', '400', '500'],
+    ['Laba Setelah Pajak', '500', '550']
+  ], { headerDetected: true, reviewRequired: true });
+  const validation = validateFinancialStatementTables([balance, income]);
+  assert.equal(validation.status, 'review');
+  assert.equal(validation.checks.length, 6);
+  assert.equal(validation.checks.filter(item => item.status === 'review').length, 2);
+  assert.ok(balance.reviewCells.some(item => item.checkId === 'assets-equal-passiva' && item.columnIndex === 2));
+  assert.ok(balance.reviewCells.some(item => item.checkId === 'after-tax-equal-current-year' && item.columnIndex === 2));
+  assert.ok(income.reviewCells.some(item => item.checkId === 'after-tax-equal-current-year' && item.columnIndex === 2));
+  assert.equal(income.reviewCells.some(item => item.checkId === 'gross-profit-equation'), false);
+});
+
+test('financial validation review flags clear when corrected values satisfy all equations', () => {
+  const balance = buildDatasetTable('Neraca', [
+    ['Keterangan', '2025'], ['Total Aktiva', '1000'], ['Total Passiva', '900'], ['Laba tahun berjalan', '500']
+  ], { headerDetected: true });
+  const income = buildDatasetTable('Laba Rugi', [
+    ['Keterangan', '2025'], ['Total Pendapatan', '1200'], ['Total Biaya Langsung', '700'], ['Laba Kotor', '500'], ['Laba Setelah Pajak', '450']
+  ], { headerDetected: true });
+  const first = validateFinancialStatementTables([balance, income]);
+  assert.equal(first.status, 'review');
+  assert.ok(balance.reviewRequired);
+  assert.ok(income.reviewRequired);
+  balance.rows.find(row => row[0] === 'Total Passiva')[1] = 1000;
+  balance.rows.find(row => row[0] === 'Laba tahun berjalan')[1] = 450;
+  income.rows.find(row => row[0] === 'Laba Setelah Pajak')[1] = 450;
+  const second = validateFinancialStatementTables([balance, income]);
+  assert.equal(second.status, 'passed');
+  assert.equal(balance.reviewCells.some(cell => cell.type === 'financial-validation'), false);
+  assert.equal(income.reviewCells.some(cell => cell.type === 'financial-validation'), false);
+  assert.equal(balance.reviewRequired, false);
+  assert.equal(income.reviewRequired, false);
+});
+
+test('financial validation marks unavailable formula results for review instead of treating them as passed', () => {
+  const balance = buildDatasetTable('Neraca', [
+    ['Keterangan', '2025'],
+    ['Total Aktiva', '=SUM(B4:B8)'],
+    ['Total Passiva', '1000']
+  ], { headerDetected: true, reviewRequired: true });
+  const validation = validateFinancialStatementTables([balance]);
+  assert.equal(validation.status, 'review');
+  assert.equal(validation.checks[0].status, 'not-checkable');
+  assert.ok(balance.reviewCells.some(cell => cell.checkId === 'assets-equal-passiva' && cell.rowIndex === 0 && cell.columnIndex === 1));
+});
+
+test('XLSX exports numbers as numeric cells and highlights cells that fail financial validation', async () => {
+  const balance = buildDatasetTable('Neraca', [
+    ['Keterangan', '2025'], ['TOTAL AKTIVA', '1200'], ['TOTAL PASSIVA', '1100'], ['Laba tahun berjalan', '500']
+  ], { headerDetected: true, reviewRequired: true });
+  const income = buildDatasetTable('Laba Rugi', [
+    ['Keterangan', '2025'], ['Total Pendapatan', '1200'], ['Total Biaya Langsung', '700'], ['Laba Kotor', '500'], ['Laba Setelah Pajak', '550']
+  ], { headerDetected: true, reviewRequired: true });
+  const output = await createStructuredExport('xlsx', [balance, income], { filename: 'financial.pdf', type: 'pdf' });
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(Buffer.from(output.dataBase64, 'base64'));
+  const sheet = workbook.getWorksheet('Neraca');
+  assert.equal(sheet.getCell('B2').value, 1200);
+  assert.equal(typeof sheet.getCell('B2').value, 'number');
+  assert.equal(sheet.getCell('B2').numFmt, '#,##0');
+  assert.equal(sheet.getCell('B2').fill.fgColor.argb, 'FFFFE4EC');
+  const review = workbook.getWorksheet('Cell Review');
+  assert.ok(review);
+  assert.equal(review.getCell('A2').value, 'Neraca');
+});
 
 test('parses CSV quotes, escaped quotes, embedded delimiters, and CRLF', () => {
   const parsed = parseCsvText('Name,Amount,Description\r\nAlpha,123,"item, with comma"\r\nBeta,"2,500","say ""hello"""');
@@ -39,14 +143,47 @@ test('extracts XLSX worksheets as separate typed-layout datasets and retains bla
   const sheet = workbook.addWorksheet('Invoices');
   sheet.addRow(['Invoice', 'Vendor', 'Amount']);
   sheet.addRow(['INV-1', 'PT A', '150000']);
-  sheet.addRow(['INV-2', '', '250000']);
+  sheet.addRow(['INV-2', '', 250000]);
   workbook.addWorksheet('Notes').addRow(['Info', 'Value']);
   const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
   const result = await extractStructuredData(buffer, 'invoices.xlsx');
   assert.equal(result.tables.length, 2);
   assert.deepEqual(result.tables[0].headers, ['Invoice', 'Vendor', 'Amount']);
-  assert.deepEqual(result.tables[0].rows[1], ['INV-2', '', '250000']);
+  assert.deepEqual(result.tables[0].rows[1], ['INV-2', '', 250000]);
   assert.equal(result.tables[0].confidence, null, 'native cell extraction has no OCR confidence metric');
+});
+
+test('finds worksheet headers after title rows and validates financial statements across sheets', async () => {
+  const workbook = new ExcelJS.Workbook();
+  const balance = workbook.addWorksheet('Neraca PT Example');
+  balance.addRow(['', 'PT Example']);
+  balance.addRow(['', 'NERACA']);
+  balance.addRow(['', '(dalam ribuan Rp)']);
+  balance.addRow(['', 'Keterangan', "REAL. DES' 2024", "REAL. DES' 2025"]);
+  balance.addRow(['', 'Total Aktiva', '1000', '1200']);
+  balance.addRow(['', 'Total Passiva', '1000', '1100']);
+  balance.addRow(['', 'Laba tahun berjalan', '300', '450']);
+  const income = workbook.addWorksheet('Laba Rugi PT Example');
+  income.addRow(['', 'PT Example']);
+  income.addRow(['', 'LABA RUGI']);
+  income.addRow(['', '(dalam ribuan Rp)']);
+  income.addRow(['', 'Keterangan', "REAL. DES' 2024", "REAL. DES' 2025"]);
+  income.addRow(['', 'Total Pendapatan Gross Angkutan', '1000', '1200']);
+  income.addRow(['', 'Total Biaya Langsung', '600', '650']);
+  income.addRow(['', 'Laba Kotor', '400', '550']);
+  income.addRow(['', 'Laba Setelah Pajak', '300', '400']);
+  const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+  const result = await extractStructuredData(buffer, 'financial-statements.xlsx');
+  assert.deepEqual(result.tables[0].headers, ['Keterangan', "REAL. DES' 2024", "REAL. DES' 2025"]);
+  assert.deepEqual(result.tables[1].headers, ['Keterangan', "REAL. DES' 2024", "REAL. DES' 2025"]);
+  assert.equal(result.tables[0].source.headerRowIndex, 4);
+  assert.equal(result.tables[0].rows.find(row => row[0] === 'Total Aktiva')[2], 1200);
+  assert.equal(typeof result.tables[0].rows.find(row => row[0] === 'Total Aktiva')[2], 'number');
+  assert.equal(result.financialValidation.status, 'review');
+  assert.equal(result.financialValidation.checks.length, 6);
+  assert.equal(result.financialValidation.checks.filter(item => item.status === 'review').length, 2);
+  assert.ok(result.tables[0].reviewCells.some(cell => cell.checkId === 'assets-equal-passiva' && cell.columnIndex === 2));
+  assert.ok(result.tables[1].reviewCells.some(cell => cell.checkId === 'after-tax-equal-current-year' && cell.columnIndex === 2));
 });
 
 test('extracts native DOCX table cell boundaries', async () => {
@@ -61,7 +198,7 @@ test('extracts native DOCX table cell boundaries', async () => {
   const result = await extractStructuredData(buffer, 'invoice.docx');
   assert.equal(result.tables.length, 1);
   assert.deepEqual(result.tables[0].headers, ['Item', 'Qty', 'Price']);
-  assert.deepEqual(result.tables[0].rows[0], ['Paper', '5', '10000']);
+  assert.deepEqual(result.tables[0].rows[0], ['Paper', 5, 10000]);
 });
 
 test('extracts native PPTX table rows and cells', async () => {
@@ -76,14 +213,14 @@ test('extracts native PPTX table rows and cells', async () => {
   const result = await extractStructuredData(Buffer.from(buffer), 'stock.pptx');
   assert.equal(result.tables.length, 1);
   assert.deepEqual(result.tables[0].headers, ['Product', 'Quantity']);
-  assert.deepEqual(result.tables[0].rows[0], ['Envelope', '25']);
+  assert.deepEqual(result.tables[0].rows[0], ['Envelope', 25]);
 });
 
 test('detects text tables with pipes and keeps consistent columns', () => {
   const tables = detectTablesFromText('| Name | Amount |\n|---|---:|\n| A | 100 |\n| B | 200 |', 'md');
   assert.equal(tables.length, 1);
   assert.deepEqual(tables[0].headers, ['Name', 'Amount']);
-  assert.deepEqual(tables[0].rows, [['A', '100'], ['B', '200']]);
+  assert.deepEqual(tables[0].rows, [['A', 100], ['B', 200]]);
 });
 
 test('reconstructs OCR table cells from word positions and preserves rows', () => {
@@ -104,7 +241,7 @@ test('reconstructs OCR table cells from word positions and preserves rows', () =
   const tables = detectOcrTables(tsv);
   assert.equal(tables.length, 1);
   assert.deepEqual(tables[0].headers, ['Item', 'Qty', 'Price']);
-  assert.deepEqual(tables[0].rows[1], ['Folder', '2', '25000']);
+  assert.deepEqual(tables[0].rows[1], ['Folder', 2, 25000]);
   assert.equal(tables[0].reviewRequired, true);
 });
 
@@ -118,6 +255,8 @@ test('exports all tables to real XLSX worksheets and adds extraction notes', asy
   await workbook.xlsx.load(Buffer.from(output.dataBase64, 'base64'));
   assert.deepEqual(workbook.worksheets.map(sheet => sheet.name), ['Invoices', 'Vendors', 'Extraction Notes']);
   assert.equal(workbook.getWorksheet('Invoices').getCell('A2').value, 'INV-1');
+  assert.equal(workbook.getWorksheet('Invoices').getCell('B2').value, 100);
+  assert.equal(workbook.getWorksheet('Invoices').getCell('B2').numFmt, '#,##0');
   assert.equal(workbook.getWorksheet('Vendors').getCell('B2').value, 'Depok');
 });
 
@@ -175,9 +314,9 @@ test('extracts a real clean image table with OCR and marks it for manual review'
   assert.equal(result.tables.length, 1);
   assert.deepEqual(result.tables[0].headers, ['Invoice No', 'Vendor', 'Qty', 'Amount']);
   assert.deepEqual(result.tables[0].rows, [
-    ['INV-001', 'PT Maju Jaya', '10', '500000'],
-    ['INV-002', 'PT Sinar Baru', '5', '275000'],
-    ['INV-003', 'CV Sejahtera', '8', '640000']
+    ['INV-001', 'PT Maju Jaya', 10, 500000],
+    ['INV-002', 'PT Sinar Baru', 5, 275000],
+    ['INV-003', 'CV Sejahtera', 8, 640000]
   ]);
   assert.equal(result.tables[0].reviewRequired, true);
   assert.ok(result.tables[0].confidence > 0.85 && result.tables[0].confidence <= 1);
@@ -189,8 +328,8 @@ test('extracts a semicolon-delimited CSV without splitting quoted currency or co
   const result = await extractStructuredData(Buffer.from(csv, 'utf8'), 'invoices.csv');
   assert.equal(result.tables.length, 1);
   assert.deepEqual(result.tables[0].headers, ['Invoice', 'Vendor', 'Amount', 'Description']);
-  assert.deepEqual(result.tables[0].rows[0], ['INV-1', 'PT A', '1.500.000', 'barang, kategori A']);
-  assert.deepEqual(result.tables[0].rows[1], ['INV-2', 'PT B', '275.000', 'jasa "ekspres"']);
+  assert.deepEqual(result.tables[0].rows[0], ['INV-1', 'PT A', 1500000, 'barang, kategori A']);
+  assert.deepEqual(result.tables[0].rows[1], ['INV-2', 'PT B', 275000, 'jasa "ekspres"']);
 });
 
 test('XLSX export reserves the extraction-notes worksheet name and sanitizes forbidden sheet characters', async () => {

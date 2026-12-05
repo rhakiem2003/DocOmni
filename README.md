@@ -54,7 +54,7 @@ After extraction, the UI lets the user:
 - export the selected table to CSV;
 - export all tables and extraction metadata to JSON.
 
-The preview shows up to 200 rows per table for responsiveness. All extracted rows are kept in the in-memory dataset and included in export. XLSX/CSV values are exported as text to avoid accidental interpretation of IDs, long numeric identifiers, leading zeros, or dates. CSV formula-like content is prefixed with an apostrophe to reduce spreadsheet formula injection risk.
+The preview shows up to 200 rows per table for responsiveness. All extracted rows are kept in the in-memory dataset and included in export. XLSX columns detected as numeric are exported as real numeric cells with the Excel number format #,##0, so values can be summed and calculated. Identifier columns (such as IDs, invoice numbers, codes, values with significant leading zeros), dates, and other text remain text. CSV values retain their text representation; formula-like content is prefixed with an apostrophe to reduce spreadsheet formula injection risk.
 
 Each dataset records its extraction method, review flag, and warnings. An OCR confidence score is shown only when the OCR engine provides a word-confidence measurement; native parsers do not receive invented accuracy scores. Review all important names, dates, quantities, and amounts against the original document.
 
