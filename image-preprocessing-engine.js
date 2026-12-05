@@ -1,141 +1,157 @@
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 
-function preprocessImage(buffer, options = {}) {
+let workerChild = null;
+let stdoutBuffer = '';
+let stderrTail = '';
+let activeRequest = null;
+let workerQueue = Promise.resolve();
+let idleTimer = null;
+let workerStartCount = 0;
+
+function clearIdleTimer() {
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = null;
+}
+
+function settleActiveRequest(error, value) {
+  const request = activeRequest;
+  if (!request) return;
+  activeRequest = null;
+  clearTimeout(request.timer);
+  if (error) request.reject(error);
+  else request.resolve(value);
+}
+
+function scheduleIdleShutdown() {
+  clearIdleTimer();
+  const idleMs = Number(process.env.DOCOMNI_IMAGE_PREPROCESSOR_IDLE_MS) ||
+    (process.env.NODE_TEST_CONTEXT ? 1500 : 120000);
+  idleTimer = setTimeout(() => {
+    if (activeRequest || !workerChild) return;
+    const child = workerChild;
+    workerChild = null;
+    try { child.kill(); } catch {}
+  }, idleMs);
+  idleTimer.unref?.();
+}
+
+function ensureWorker() {
+  if (workerChild && workerChild.exitCode == null && !workerChild.killed) return workerChild;
+
   const python = process.env.DOCOMNI_PYTHON || 'py';
   const script = path.join(__dirname, 'image-preprocessing.py');
-  const payload = JSON.stringify({ image: Buffer.from(buffer).toString('base64'), fastMode: options.fastMode === true });
-
-  return new Promise((resolve, reject) => {
-    const child = spawn(python, ['-3', script], {
-      windowsHide: true,
-      stdio: ['pipe', 'pipe', 'pipe']
-    });
-    const stdout = [];
-    const stderr = [];
-    const maxOutputBytes = 80 * 1024 * 1024;
-    let outputBytes = 0;
-    let settled = false;
-
-    const finish = (error, value) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (error) reject(error);
-      else resolve(value);
-    };
-
-    const timer = setTimeout(() => {
-      child.kill();
-      finish(new Error('Preprocessing gambar melewati batas waktu 60 detik.'));
-    }, 60000);
-
-    child.stdout.on('data', chunk => {
-      outputBytes += chunk.length;
-      if (outputBytes > maxOutputBytes) {
-        child.kill();
-        finish(new Error('Output preprocessing terlalu besar.'));
-        return;
-      }
-      stdout.push(chunk);
-    });
-    child.stderr.on('data', chunk => {
-      if (Buffer.concat(stderr).length < 128 * 1024) stderr.push(chunk);
-    });
-    child.on('error', error => finish(new Error('Python/OpenCV tidak dapat dijalankan: ' + error.message)));
-    child.on('close', code => {
-      if (settled) return;
-      const output = Buffer.concat(stdout).toString('utf8');
-      if (code !== 0) {
-        const detail = Buffer.concat(stderr).toString('utf8') || output || 'OpenCV preprocessing gagal';
-        finish(new Error(detail.trim().slice(0, 700)));
-        return;
-      }
-      try {
-        const parsed = JSON.parse(output);
-        if (parsed.error) throw new Error(parsed.error);
-        finish(null, {
-          metadata: {
-            width: parsed.width,
-            height: parsed.height,
-            originalWidth: parsed.originalWidth,
-            originalHeight: parsed.originalHeight,
-            perspectiveCorrected: Boolean(parsed.perspectiveCorrected),
-            deskewDegrees: Number(parsed.deskewDegrees) || 0
-          },
-          variants: parsed.variants.map(item => ({
-            name: item.name,
-            buffer: Buffer.from(item.image, 'base64')
-          }))
-        });
-      } catch (error) {
-        finish(new Error('Output preprocessing tidak valid: ' + error.message));
-      }
-    });
-    child.stdin.on('error', error => {
-      if (error.code !== 'EPIPE') finish(new Error('Gagal mengirim gambar ke OpenCV: ' + error.message));
-    });
-    child.stdin.end(payload);
+  stdoutBuffer = '';
+  stderrTail = '';
+  const child = spawn(python, ['-3', script, '--worker'], {
+    windowsHide: true,
+    stdio: ['pipe', 'pipe', 'pipe']
   });
+  workerChild = child;
+  workerStartCount += 1;
+
+  child.stdout.on('data', chunk => {
+    stdoutBuffer += chunk.toString('utf8');
+    let newline;
+    while ((newline = stdoutBuffer.indexOf('\n')) >= 0) {
+      const line = stdoutBuffer.slice(0, newline).trim();
+      stdoutBuffer = stdoutBuffer.slice(newline + 1);
+      if (!line) continue;
+      let parsed;
+      try { parsed = JSON.parse(line); }
+      catch {
+        stderrTail = (stderrTail + '\n' + line).slice(-4000);
+        continue;
+      }
+      if (parsed.error) settleActiveRequest(new Error(String(parsed.error).slice(0, 700)));
+      else settleActiveRequest(null, parsed);
+      scheduleIdleShutdown();
+    }
+  });
+  child.stderr.on('data', chunk => {
+    stderrTail = (stderrTail + chunk.toString('utf8')).slice(-4000);
+  });
+  child.on('error', error => {
+    if (workerChild !== child) return;
+    workerChild = null;
+    settleActiveRequest(new Error('Python/OpenCV tidak dapat dijalankan: ' + error.message));
+  });
+  child.on('close', (code, signal) => {
+    if (workerChild !== child) return;
+    workerChild = null;
+    const detail = stderrTail.trim().slice(-700);
+    const message = 'Worker preprocessing berhenti (code=' + code + ', signal=' + signal + ')' +
+      (detail ? ': ' + detail : '');
+    settleActiveRequest(new Error(message));
+  });
+  return child;
+}
+
+function requestWorker(payload, timeoutMs = 60000) {
+  const task = workerQueue.then(() => new Promise((resolve, reject) => {
+    clearIdleTimer();
+    const child = ensureWorker();
+    const request = { resolve, reject, timer: null };
+    activeRequest = request;
+    request.timer = setTimeout(() => {
+      if (activeRequest !== request) return;
+      activeRequest = null;
+      reject(new Error('Preprocessing gambar melewati batas waktu ' + Math.round(timeoutMs / 1000) + ' detik.'));
+      if (workerChild === child) {
+        workerChild = null;
+        try { child.kill(); } catch {}
+      }
+    }, timeoutMs);
+    child.stdin.write(JSON.stringify(payload) + '\n', error => {
+      if (error && activeRequest === request) {
+        settleActiveRequest(new Error('Gagal mengirim gambar ke worker OpenCV: ' + error.message));
+      }
+    });
+  }));
+  workerQueue = task.catch(() => {});
+  return task;
+}
+
+async function preprocessImage(buffer, options = {}) {
+  const parsed = await requestWorker({
+    image: Buffer.from(buffer).toString('base64'),
+    fastMode: options.fastMode === true,
+    photoFastMode: options.photoFastMode === true
+  });
+  if (!Array.isArray(parsed.variants)) throw new Error('Output preprocessing tidak memiliki daftar varian.');
+  return {
+    metadata: {
+      width: parsed.width,
+      height: parsed.height,
+      originalWidth: parsed.originalWidth,
+      originalHeight: parsed.originalHeight,
+      perspectiveCorrected: Boolean(parsed.perspectiveCorrected),
+      deskewDegrees: Number(parsed.deskewDegrees) || 0,
+      meanSaturation: Number(parsed.meanSaturation) || 0,
+      saturatedPixelRatio: Number(parsed.saturatedPixelRatio) || 0,
+      isColorful: parsed.isColorful === true,
+      timingsMs: parsed.timingsMs && typeof parsed.timingsMs === 'object' ? parsed.timingsMs : null
+    },
+    variants: parsed.variants.map(item => ({
+      name: item.name,
+      buffer: Buffer.from(item.image, 'base64')
+    }))
+  };
 }
 
 function cropAndScaleImages(buffer, crops) {
   const requests = Array.isArray(crops) ? crops : [];
   if (!requests.length) return Promise.resolve([]);
   if (requests.length > 24) return Promise.reject(new Error('Jumlah crop OCR melewati batas 24 area.'));
-  const python = process.env.DOCOMNI_PYTHON || 'py';
-  const script = path.join(__dirname, 'image-preprocessing.py');
-  const payload = JSON.stringify({
+  return requestWorker({
     mode: 'crop-batch',
     image: Buffer.from(buffer).toString('base64'),
     crops: requests.map(item => ({ rectangle: item.rectangle, scale: item.scale || 2 }))
-  });
-  return new Promise((resolve, reject) => {
-    const child = spawn(python, ['-3', script], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
-    const stdout = [];
-    const stderr = [];
-    let size = 0;
-    let settled = false;
-    const finish = (error, value) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (error) reject(error);
-      else resolve(value);
-    };
-    const timer = setTimeout(() => {
-      child.kill();
-      finish(new Error('Batch crop OCR melewati batas waktu.'));
-    }, 20000);
-    child.stdout.on('data', chunk => {
-      size += chunk.length;
-      if (size > 80 * 1024 * 1024) {
-        child.kill();
-        finish(new Error('Output batch crop OCR terlalu besar.'));
-      } else stdout.push(chunk);
-    });
-    child.stderr.on('data', chunk => { if (Buffer.concat(stderr).length < 32 * 1024) stderr.push(chunk); });
-    child.on('error', error => finish(new Error('Python batch crop OCR tidak dapat dijalankan: ' + error.message)));
-    child.on('close', code => {
-      if (settled) return;
-      const output = Buffer.concat(stdout).toString('utf8');
-      if (code !== 0) {
-        finish(new Error((Buffer.concat(stderr).toString('utf8') || output || 'Batch crop OCR gagal').trim().slice(0, 500)));
-        return;
-      }
-      try {
-        const parsed = JSON.parse(output);
-        if (parsed.error) throw new Error(parsed.error);
-        if (!Array.isArray(parsed.images) || parsed.images.length !== requests.length || parsed.images.some(item => !item)) {
-          throw new Error('Jumlah hasil crop tidak sesuai dengan permintaan.');
-        }
-        finish(null, parsed.images.map(image => Buffer.from(image, 'base64')));
-      } catch (error) {
-        finish(new Error('Hasil batch crop tidak valid: ' + error.message));
-      }
-    });
-    child.stdin.on('error', error => { if (error.code !== 'EPIPE') finish(error); });
-    child.stdin.end(payload);
+  }, 20000).then(parsed => {
+    if (!Array.isArray(parsed.images) || parsed.images.length !== requests.length || parsed.images.some(item => !item)) {
+      throw new Error('Jumlah hasil crop tidak sesuai dengan permintaan.');
+    }
+    return parsed.images.map(image => Buffer.from(image, 'base64'));
   });
 }
 
@@ -143,4 +159,12 @@ function cropAndScaleImage(buffer, rectangle, scale = 2) {
   return cropAndScaleImages(buffer, [{ rectangle, scale }]).then(images => images[0]);
 }
 
-module.exports = { preprocessImage, cropAndScaleImage, cropAndScaleImages };
+function getPreprocessorStatus() {
+  return {
+    running: Boolean(workerChild && workerChild.exitCode == null && !workerChild.killed),
+    pid: workerChild?.pid ?? null,
+    startCount: workerStartCount
+  };
+}
+
+module.exports = { preprocessImage, cropAndScaleImage, cropAndScaleImages, getPreprocessorStatus };

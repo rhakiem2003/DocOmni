@@ -1,4 +1,4 @@
-import sys, json, base64, cv2, numpy as np
+import sys, json, base64, time, cv2, numpy as np
 
 MAX_SIDE = 3200
 
@@ -17,13 +17,16 @@ def order_points(points):
         pts[np.argmax(sums)], pts[np.argmax(diffs)]
     ], dtype=np.float32)
 
-def find_document_quad(img):
+def find_document_quad(img, fast_mode=False):
     h, w = img.shape[:2]
     scale = min(1.0, 1400.0 / max(h, w))
     small = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else img
     gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
     candidates = []
-    for mode in ('canny', 'otsu', 'adaptive'):
+    modes = ('canny',) if fast_mode else ('canny', 'otsu', 'adaptive')
+    contour_limit = 12 if fast_mode else 35
+    epsilon_values = (0.025, 0.04) if fast_mode else (0.018, 0.025, 0.035, 0.045)
+    for mode in modes:
         if mode == 'canny':
             base = cv2.GaussianBlur(gray, (5, 5), 0)
             edge = cv2.Canny(base, 25, 90)
@@ -32,14 +35,15 @@ def find_document_quad(img):
         else:
             edge = cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 41, 9)
         edge = cv2.morphologyEx(edge, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8), iterations=2)
-        contours, _ = cv2.findContours(edge, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
-        for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:35]:
+        retrieval = cv2.RETR_EXTERNAL if fast_mode else cv2.RETR_LIST
+        contours, _ = cv2.findContours(edge, retrieval, cv2.CHAIN_APPROX_SIMPLE)
+        for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:contour_limit]:
             area = cv2.contourArea(contour)
             ratio_area = area / max(1, small.shape[0] * small.shape[1])
             if ratio_area < 0.16 or ratio_area > 0.985:
                 continue
             perimeter = cv2.arcLength(contour, True)
-            for epsilon in (0.018, 0.025, 0.035, 0.045):
+            for epsilon in epsilon_values:
                 approx = cv2.approxPolyDP(contour, epsilon * perimeter, True)
                 if len(approx) != 4 or not cv2.isContourConvex(approx):
                     continue
@@ -62,8 +66,8 @@ def find_document_quad(img):
     candidates.sort(key=lambda item: item[0], reverse=True)
     return candidates[0][1]
 
-def perspective_correct(img):
-    points = find_document_quad(img)
+def perspective_correct(img, fast_mode=False):
+    points = find_document_quad(img, fast_mode=fast_mode)
     if points is None:
         return img, False
     tl, tr, br, bl = points
@@ -75,14 +79,17 @@ def perspective_correct(img):
     matrix = cv2.getPerspectiveTransform(np.asarray(points, dtype=np.float32), target)
     return cv2.warpPerspective(img, matrix, (width, height), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), True
 
-def estimate_skew(gray):
+def estimate_skew(gray, fast_mode=False):
     h, w = gray.shape[:2]
-    scale = min(1.0, 1400.0 / max(h, w))
+    max_dimension = 1000.0 if fast_mode else 1400.0
+    scale = min(1.0, max_dimension / max(h, w))
     small = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else gray
-    # Horizontal text strokes/lines become strong Hough segments after edge detection.
+    # Fast mode uses half-degree bins: enough for document text, with far fewer Hough votes.
     edges = cv2.Canny(cv2.GaussianBlur(small, (3, 3), 0), 40, 130)
-    min_len = max(35, int(small.shape[1] * 0.12))
-    lines = cv2.HoughLinesP(edges, 1, np.pi / 1800, threshold=45, minLineLength=min_len, maxLineGap=24)
+    min_len = max(35, int(small.shape[1] * (0.14 if fast_mode else 0.12)))
+    angle_step = np.pi / (360 if fast_mode else 1800)
+    lines = cv2.HoughLinesP(edges, 1, angle_step, threshold=50 if fast_mode else 45,
+                            minLineLength=min_len, maxLineGap=18 if fast_mode else 24)
     angles, weights = [], []
     if lines is not None:
         for x1, y1, x2, y2 in np.asarray(lines).reshape(-1, 4):
@@ -110,18 +117,34 @@ def rotate_bound(img, angle):
     matrix[1, 2] += new_h / 2 - h / 2
     return cv2.warpAffine(img, matrix, (new_w, new_h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
 
-def normalize_illumination(gray):
+def normalize_illumination(gray, fast_mode=False):
     # Estimate slowly changing paper/background illumination, then divide it out.
     kernel = max(31, (min(gray.shape[:2]) // 8) | 1)
-    background = cv2.GaussianBlur(gray, (0, 0), sigmaX=max(12, kernel / 3))
+    sigma = max(12, kernel / 3)
+    if fast_mode:
+        # Blur a reduced background map rather than every full-resolution pixel.
+        # The large-scale illumination field is smooth, so 1/6 resolution is enough.
+        small_w = max(32, gray.shape[1] // 6)
+        small_h = max(32, gray.shape[0] // 6)
+        small = cv2.resize(gray, (small_w, small_h), interpolation=cv2.INTER_AREA)
+        background_small = cv2.GaussianBlur(small, (0, 0), sigmaX=max(2, sigma / 6))
+        background = cv2.resize(background_small, (gray.shape[1], gray.shape[0]), interpolation=cv2.INTER_CUBIC)
+    else:
+        background = cv2.GaussianBlur(gray, (0, 0), sigmaX=sigma)
     normalized = cv2.divide(gray, np.maximum(background, 1), scale=245)
     return np.clip(normalized, 0, 255).astype(np.uint8)
 
-def main():
-    payload = json.loads(sys.stdin.read())
+def main(payload):
+    total_started = time.perf_counter()
+    timings = {}
     fast_mode = bool(payload.get('fastMode'))
+    # Photo-specific speed heuristics are opt-in and used only by Extract Text.
+    # Other document/OCR paths keep the established preprocessing behavior.
+    photo_fast_mode = bool(payload.get('photoFastMode'))
+    stage_started = time.perf_counter()
     raw = base64.b64decode(payload['image'])
     image = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
+    timings['decodeMs'] = round((time.perf_counter() - stage_started) * 1000, 1)
     if image is None:
         raise ValueError('Format gambar tidak dapat dibaca')
     if payload.get('mode') == 'crop-batch':
@@ -141,7 +164,7 @@ def main():
             scale = max(1.0, min(6.0, float(item.get('scale', 2.0))))
             crop = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
             encoded.append(encode(crop))
-        print(json.dumps({'images': encoded}))
+        print(json.dumps({'images': encoded}), flush=True)
         return
     if payload.get('mode') == 'crop':
         rect = payload.get('rectangle') or {}
@@ -154,27 +177,49 @@ def main():
             raise ValueError('Area baris OCR berada di luar gambar')
         scale = max(1.0, min(4.0, float(payload.get('scale', 2.0))))
         crop = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
-        print(json.dumps({'image': encode(crop)}))
+        print(json.dumps({'image': encode(crop)}), flush=True)
         return
+    source_hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
+    source_saturation = source_hsv[:, :, 1]
+    mean_saturation = round(float(np.mean(source_saturation)), 1)
+    saturated_pixel_ratio = round(float(np.mean(source_saturation > 40)), 4)
+    is_colorful = mean_saturation >= 38 and saturated_pixel_ratio >= 0.25
     original_h, original_w = image.shape[:2]
     if max(image.shape[:2]) > MAX_SIDE:
         scale = MAX_SIDE / max(image.shape[:2])
         image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
 
-    image, perspective = perspective_correct(image)
+    stage_started = time.perf_counter()
+    image, perspective = perspective_correct(image, fast_mode=photo_fast_mode)
+    timings['documentGeometryMs'] = round((time.perf_counter() - stage_started) * 1000, 1)
+
+    stage_started = time.perf_counter()
     gray_before = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    skew = estimate_skew(gray_before)
+    skew = estimate_skew(gray_before, fast_mode=photo_fast_mode)
     image = rotate_bound(image, skew)
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    timings['deskewMs'] = round((time.perf_counter() - stage_started) * 1000, 1)
 
     # Small phone photos often have too few pixels per character.
+    stage_started = time.perf_counter()
     if max(gray.shape[:2]) < 1500:
         scale = min(1.8, 1500.0 / max(gray.shape[:2]))
         gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+    timings['resizeMs'] = round((time.perf_counter() - stage_started) * 1000, 1)
 
-    illumination = normalize_illumination(gray)
+    stage_started = time.perf_counter()
+    illumination = normalize_illumination(gray, fast_mode=photo_fast_mode)
+    timings['illuminationMs'] = round((time.perf_counter() - stage_started) * 1000, 1)
+    stage_started = time.perf_counter()
     clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8)).apply(illumination)
-    denoised = cv2.bilateralFilter(clahe, 7, 45, 45)
+    # Bilateral filtering preserves small printed strokes on low-resolution photos;
+    # measured cost is only a few milliseconds on the AA device.
+    frame_aspect = original_w / max(1, original_h)
+    use_bilateral = not photo_fast_mode or frame_aspect < 0.70
+    # Very tall, unevenly lit photos need edge-preserving denoise; for other
+    # fast photos median blur avoids amplifying texture/noise and stays quicker.
+    denoised = cv2.bilateralFilter(clahe, 7, 45, 45) if use_bilateral else cv2.medianBlur(clahe, 3)
+    timings['contrastDenoiseMs'] = round((time.perf_counter() - stage_started) * 1000, 1)
     variants = [
         {'name': 'clahe-denoised', 'image': encode(cv2.cvtColor(denoised, cv2.COLOR_GRAY2BGR))}
     ]
@@ -205,14 +250,28 @@ def main():
         'width': int(image.shape[1]), 'height': int(image.shape[0]),
         'originalWidth': int(original_w), 'originalHeight': int(original_h),
         'perspectiveCorrected': bool(perspective), 'deskewDegrees': round(skew, 2),
+        'meanSaturation': mean_saturation, 'saturatedPixelRatio': saturated_pixel_ratio,
+        'isColorful': bool(is_colorful),
+        'timingsMs': {**timings, 'totalMs': round((time.perf_counter() - total_started) * 1000, 1)},
         'variants': variants
-    }))
+    }), flush=True)
 
-if __name__ == '__main__':
+def process_line(raw, worker_mode=False):
     try:
-        main()
+        payload = json.loads(raw)
+        main(payload)
     except Exception as error:
         import traceback
         traceback.print_exc(file=sys.stderr)
-        print(json.dumps({'error': str(error)}))
-        sys.exit(1)
+        print(json.dumps({'error': str(error)}), flush=True)
+        if not worker_mode:
+            raise
+
+
+if __name__ == '__main__':
+    if '--worker' in sys.argv:
+        for raw in sys.stdin:
+            if raw.strip():
+                process_line(raw, worker_mode=True)
+    else:
+        process_line(sys.stdin.read(), worker_mode=False)

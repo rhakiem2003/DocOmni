@@ -27,7 +27,7 @@ function scheduleTesseractWorkerRelease(worker) {
       tesseractWorkerPromise = null;
       try { const active = await current; if (active === worker) await active.terminate(); } catch {}
     }
-  }, 20000);
+  }, process.env.NODE_TEST_CONTEXT ? 1500 : 120000);
   tesseractIdleTimer.unref?.();
 }
 
@@ -87,6 +87,53 @@ function normalizeOcrText(value) {
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
     .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
+
+function getImageDimensions(buffer) {
+  if (!Buffer.isBuffer(buffer)) return null;
+  if (buffer.length >= 24 && buffer.toString('hex', 0, 8) === '89504e470d0a1a0a') {
+    const width = buffer.readUInt32BE(16);
+    const height = buffer.readUInt32BE(20);
+    return width > 0 && height > 0 ? { width, height, aspectRatio: width / height, format: 'png' } : null;
+  }
+  if (buffer.length >= 4 && buffer[0] === 0xff && buffer[1] === 0xd8) {
+    const startOfFrame = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
+    let offset = 2;
+    while (offset + 4 < buffer.length) {
+      if (buffer[offset] !== 0xff) { offset += 1; continue; }
+      while (buffer[offset] === 0xff) offset += 1;
+      const marker = buffer[offset++];
+      if (marker === 0xd8 || marker === 0xd9 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+      if (offset + 2 > buffer.length) break;
+      const segmentLength = buffer.readUInt16BE(offset);
+      if (segmentLength < 2 || offset + segmentLength > buffer.length) break;
+      if (startOfFrame.has(marker) && segmentLength >= 7) {
+        const height = buffer.readUInt16BE(offset + 3);
+        const width = buffer.readUInt16BE(offset + 5);
+        return width > 0 && height > 0 ? { width, height, aspectRatio: width / height, format: 'jpeg' } : null;
+      }
+      offset += segmentLength;
+    }
+  }
+  return null;
+}
+
+function selectInitialPageSegmentation(buffer, options = {}) {
+  const requested = Number(options.pageSegmentationMode);
+  if ([3, 4, 6, 11, 12].includes(requested)) return String(requested);
+  const dimensions = getImageDimensions(buffer);
+  const smallNarrowPhoto = dimensions?.format === 'jpeg' &&
+    dimensions.aspectRatio >= 0.70 && dimensions.aspectRatio <= 0.82 &&
+    dimensions.width <= 400 && dimensions.height <= 550;
+  const colorfulness = Number(options.meanSaturation) >= 38 &&
+    Number(options.saturatedPixelRatio) >= 0.25;
+  // Colored photo documents frequently contain multiple separated blocks;
+  // PSM 6 recovered substantially more lines than PSM 4 on our retail-photo test.
+  if (smallNarrowPhoto || colorfulness) return '6';
+  // Empirical photo tests on AA showed PSM 4 is both faster and more reliable
+  // as the first pass for camera images. Poor/partial results are retried on the
+  // corrected frame; PSM 6 adds time and edge noise without better coverage here.
+  return '4';
+}
 function scoreRecognition(data) {
   const text = normalizeOcrText(data.text);
   const words = Array.isArray(data.words) ? data.words.filter(word => String(word.text || '').trim()) : [];
@@ -99,16 +146,116 @@ function scoreRecognition(data) {
   return (Number(data.confidence) || 0) * 0.62 + wordConfidence * 0.22 +
     Math.min(8, useful / 18) + Math.min(3, lineCount * 0.25) + Math.min(3, usefulRatio * 4);
 }
-function shouldRetryRecognition(first, receiptMode = false, receiptScore = null) {
+function normalizeOcrLineForMerge(line) {
+  return String(line || '').normalize('NFKC').toUpperCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+}
+function ocrLinesMatch(left, right) {
+  const a = normalizeOcrLineForMerge(left);
+  const b = normalizeOcrLineForMerge(right);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const aTokens = new Set(a.split(' '));
+  const bTokens = new Set(b.split(' '));
+  let overlap = 0;
+  for (const token of aTokens) if (bTokens.has(token)) overlap += 1;
+  const union = new Set([...aTokens, ...bTokens]).size;
+  return overlap >= 2 && overlap / Math.max(1, union) >= 0.8;
+}
+function mergeComplementaryOcrText(primaryText, secondaryText) {
+  const primary = String(primaryText || '').replace(/\r/g, '').split('\n').map(line => line.trim()).filter(Boolean);
+  const secondary = String(secondaryText || '').replace(/\r/g, '').split('\n').map(line => line.trim()).filter(Boolean);
+  if (!primary.length) return { text: secondary.join('\n'), addedLines: secondary.length, primaryLines: 0, secondaryLines: secondary.length };
+  if (!secondary.length) return { text: primary.join('\n'), addedLines: 0, primaryLines: primary.length, secondaryLines: 0 };
+  const lcs = Array.from({ length: primary.length + 1 }, () => new Uint16Array(secondary.length + 1));
+  for (let i = primary.length - 1; i >= 0; i -= 1) {
+    for (let j = secondary.length - 1; j >= 0; j -= 1) {
+      lcs[i][j] = ocrLinesMatch(primary[i], secondary[j])
+        ? 1 + lcs[i + 1][j + 1]
+        : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+    }
+  }
+  const anchors = [];
+  let i = 0;
+  let j = 0;
+  while (i < primary.length && j < secondary.length) {
+    if (ocrLinesMatch(primary[i], secondary[j])) {
+      anchors.push([i, j]);
+      i += 1;
+      j += 1;
+    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
+      i += 1;
+    } else {
+      j += 1;
+    }
+  }
+  const insertions = new Map();
+  const alreadyIncluded = [...primary];
+  let addedLines = 0;
+  const addBefore = (index, line) => {
+    if (alreadyIncluded.some(existing => ocrLinesMatch(existing, line))) return;
+    const group = insertions.get(index) || [];
+    if (group.some(existing => ocrLinesMatch(existing, line))) return;
+    group.push(line);
+    insertions.set(index, group);
+    alreadyIncluded.push(line);
+    addedLines += 1;
+  };
+  let secondaryCursor = 0;
+  for (const [primaryIndex, secondaryIndex] of anchors) {
+    for (let k = secondaryCursor; k < secondaryIndex; k += 1) addBefore(primaryIndex, secondary[k]);
+    secondaryCursor = secondaryIndex + 1;
+  }
+  for (let k = secondaryCursor; k < secondary.length; k += 1) addBefore(primary.length, secondary[k]);
+  const merged = [];
+  for (let index = 0; index <= primary.length; index += 1) {
+    if (insertions.has(index)) merged.push(...insertions.get(index));
+    if (index < primary.length) merged.push(primary[index]);
+  }
+  return { text: merged.join('\n'), addedLines, primaryLines: primary.length, secondaryLines: secondary.length };
+}
+
+function shouldRetryRecognition(first, receiptMode = false, receiptScore = null, context = {}) {
   if (!first) return true;
   const text = normalizeOcrText(first.text);
   const confidence = Number(first.confidence) || 0;
   const nearEmpty = text.length < 8;
   const shortAndUncertain = text.length < 24 && confidence < 60;
   const lowConfidence = confidence < 42;
-  const incompleteReceipt = receiptMode && (receiptScore?.itemLines || 0) < 2;
-  return nearEmpty || shortAndUncertain || lowConfidence || incompleteReceipt;
+  const incompleteReceipt = receiptMode && (receiptScore?.itemLines || 0) < 2 &&
+    !(context.fastPhotoMode === true && text.length >= 500);
+  const aspectRatio = Number(context.aspectRatio);
+  const sparseSquarePhoto = context.fastPhotoMode === true &&
+    Number.isFinite(aspectRatio) &&
+    aspectRatio >= 0.84 && aspectRatio <= 1.22 &&
+    text.length < 240 && confidence < 78;
+  const weakPhotoTranscript = context.fastPhotoMode === true &&
+    context.isJpegPhoto === true && confidence < 65 && text.length < 500;
+  return nearEmpty || shortAndUncertain || lowConfidence || incompleteReceipt ||
+    sparseSquarePhoto || weakPhotoTranscript;
 }
+
+function selectFallbackPageSegmentation(buffer, first) {
+  const dimensions = getImageDimensions(buffer);
+  const confidence = Number(first?.confidence) || 0;
+  const textLength = normalizeOcrText(first?.text).length;
+  const narrowPortraitPhoto = dimensions?.format === 'jpeg' &&
+    dimensions.aspectRatio >= 0.70 && dimensions.aspectRatio <= 0.82 &&
+    dimensions.width <= 400 && dimensions.height <= 550;
+  // A small, narrow receipt with a weak first pass benefits from block layout
+  // after contrast correction; other photos remain on the faster column mode.
+  return narrowPortraitPhoto && confidence < 65 && textLength < 500 ? '6' : '4';
+}
+
+function shouldPreferCoverageFallback(first, fallback) {
+  if (!first || !fallback || !normalizeOcrText(fallback.text)) return false;
+  const firstText = normalizeOcrText(first?.text);
+  const fallbackText = normalizeOcrText(fallback.text);
+  if (firstText.length < 8) return true;
+  return fallbackText.length >= Math.max(120, firstText.length * 1.6) &&
+    Number(fallback.confidence) >= Number(first.confidence) - 10;
+}
+
 function isReceiptLike(text) {
   const value = String(text || '');
   const hasTotal = /\b(grand\s*total|total)\b/i.test(value);
@@ -358,15 +505,52 @@ function receiptStructureScore(text, confidence) {
 async function recognizeImageInternal(buffer, options = {}) {
   const warnings = [];
   const startedAt = Date.now();
-  const stageTimings = { preprocessingMs: 0, tesseractMs: 0, paddleMs: 0, regionCropMs: 0, regionOcrMs: 0 };
+  const stageTimings = { preprocessingMs: 0, workerInitMs: 0, tesseractMs: 0, layoutComparisonMs: 0, paddleMs: 0, regionCropMs: 0, regionOcrMs: 0 };
   const speedMode = options.speedMode === true || (options.speedMode !== false && process.env.DOCOMNI_OCR_QUALITY_MODE !== '1');
+  const directFastPath = options.directFastPath === true;
+  const directDimensions = directFastPath ? getImageDimensions(buffer) : null;
   let prepared = null;
+  let photoPreprocessingMs = 0;
   const preprocessingStartedAt = Date.now();
-  try { prepared = await preprocessImage(buffer, { fastMode: speedMode }); }
-  catch (error) { warnings.push('Preprocessing gambar gagal; OCR melanjutkan dengan gambar asli. ' + String(error.message || error).slice(0, 240)); }
+  // Extract Text measures source colorfulness before selecting the OCR layout.
+  // This avoids converting a colored page to grayscale before deciding its PSM.
+  if (!directFastPath) {
+    try { prepared = await preprocessImage(buffer, { fastMode: speedMode }); }
+    catch (error) { warnings.push('Preprocessing gambar gagal; OCR melanjutkan dengan gambar asli. ' + String(error.message || error).slice(0, 240)); }
+  } else if (speedMode && directDimensions?.format === 'jpeg') {
+    // Camera photos normally arrive as JPEG. Clean PNG screenshots stay on the
+    // zero-preprocessing path; JPEG photos receive color-layout inspection.
+    const photoPreprocessingStartedAt = Date.now();
+    try {
+      prepared = await preprocessImage(buffer, { fastMode: true, photoFastMode: true });
+      photoPreprocessingMs = Date.now() - photoPreprocessingStartedAt;
+    } catch (error) {
+      warnings.push('Analisis warna foto gagal; OCR memakai gambar asli. ' + String(error.message || error).slice(0, 180));
+    }
+  }
   const candidates = [{ name: 'original', buffer }];
   if (prepared?.variants?.length) candidates.push(...prepared.variants);
-  const fastCandidate = candidates.find(item => item.name === 'clahe-denoised') || candidates[0];
+  let photoUpscaleMs = 0;
+  const narrowPortraitPhoto = directFastPath && speedMode &&
+    directDimensions?.format === 'jpeg' &&
+    directDimensions.aspectRatio >= 0.70 && directDimensions.aspectRatio <= 0.82 &&
+    directDimensions.width <= 400 && directDimensions.height <= 550;
+  if (narrowPortraitPhoto) {
+    const upscaleStartedAt = Date.now();
+    try {
+      const scaled = await cropAndScaleImages(buffer, [{
+        rectangle: { left: 0, top: 0, width: directDimensions.width, height: directDimensions.height },
+        scale: 2
+      }]);
+      if (scaled[0]) candidates.push({ name: 'photo-upscale-2x', buffer: scaled[0] });
+    } catch (error) {
+      warnings.push('Upscale foto potret gagal; memakai gambar asli. ' + String(error.message || error).slice(0, 180));
+    }
+    photoUpscaleMs = Date.now() - upscaleStartedAt;
+  }
+  let fastCandidate = directFastPath
+    ? (candidates.find(item => item.name === 'photo-upscale-2x') || candidates[0])
+    : (candidates.find(item => item.name === 'clahe-denoised') || candidates[0]);
   const deepCropCandidate = candidates.find(item => item.name === 'receipt-center-crop-clahe')
     || candidates.find(item => item.name === 'receipt-center-crop');
   // Deep mode compares a full-frame view with a focused receipt crop when available.
@@ -377,10 +561,16 @@ async function recognizeImageInternal(buffer, options = {}) {
         .filter((item, index, list) => list.findIndex(other => other.name === item.name) === index)
       : [candidates.find(item => item.name === 'original') || fastCandidate, fastCandidate]
         .filter((item, index, list) => list.findIndex(other => other.name === item.name) === index);
+  stageTimings.preprocessingMs = directFastPath
+    ? photoUpscaleMs + photoPreprocessingMs
+    : Date.now() - preprocessingStartedAt;
+  const workerInitStartedAt = Date.now();
   const worker = await getTesseractWorker();
+  stageTimings.workerInitMs = Date.now() - workerInitStartedAt;
   const diagnostics = [];
   const tested = [];
-  const evaluate = (candidate, result, psm) => {
+  const recognitionOutputTypes = directFastPath ? { text: true } : { text: true, tsv: true };
+  const evaluate = (candidate, result, psm, durationMs = null) => {
     const text = normalizeOcrText(result.data.text);
     const confidence = Number(result.data.confidence) || 0;
     const baseScore = scoreRecognition(result.data);
@@ -389,38 +579,74 @@ async function recognizeImageInternal(buffer, options = {}) {
     const hasFullPaymentLabels = receiptScore && Object.values(receiptScore.completenessSignals).every(Boolean);
     const arithmeticIsObserved = arithmeticCheck?.basis !== 'includes-inferred-tax' &&
       arithmeticCheck?.taxValueOrigin !== 'arithmetic-analysis';
-    const arithmeticAdjustment = arithmeticCheck?.checked && arithmeticIsObserved
-      ? (arithmeticCheck.matches ? 14 : -18)
-      : (hasFullPaymentLabels ? -10 : 0);
+    // Extract Text must preserve what OCR saw, not favor a transcript merely
+    // because its totals happen to add up. Arithmetic remains a Deep-mode signal.
+    const arithmeticAdjustment = speedMode && directFastPath ? 0 : (
+      arithmeticCheck?.checked && arithmeticIsObserved
+        ? (arithmeticCheck.matches ? 14 : -18)
+        : (hasFullPaymentLabels ? -10 : 0)
+    );
     const rawScore = receiptScore ? receiptScore.score + arithmeticAdjustment : baseScore;
     const speedBonus = speedMode ? (candidate.name === 'clahe-denoised' ? 5 : candidate.name === 'adaptive-threshold' ? 3 : 0) : 0;
     const score = rawScore + speedBonus;
-    diagnostics.push({ variant: candidate.name, psm, confidence, score: Number(score.toFixed(2)), baseScore: Number(baseScore.toFixed(2)), speedBonus, characters: text.length, ...(receiptScore ? { receiptStructure: receiptScore, arithmeticCheck, arithmeticAdjustment } : {}) });
+    diagnostics.push({ variant: candidate.name, psm, confidence, score: Number(score.toFixed(2)), baseScore: Number(baseScore.toFixed(2)), speedBonus, characters: text.length, ...(Number.isFinite(durationMs) ? { durationMs } : {}), ...(receiptScore ? { receiptStructure: receiptScore, arithmeticCheck, arithmeticAdjustment } : {}) });
     tested.push({ candidate, result, text, confidence, score, variant: candidate.name, pageSegmentation: psm });
   };
   let best = null;
+  let coverageFallbackSelected = false;
   let receiptMode = false;
   let rawText = '';
   let regionRefinements = [];
-  stageTimings.preprocessingMs = Date.now() - preprocessingStartedAt;
   let regionCropMetrics = null;
+  let primaryLayoutPass = null;
+  let complementaryLayoutPass = null;
+  let layoutComparison = null;
   const tesseractStartedAt = Date.now();
   try {
     for (const candidate of activeCandidates) {
-      const initialPsm = [3, 4, 6, 11, 12].includes(Number(options.pageSegmentationMode))
-        ? String(Number(options.pageSegmentationMode))
-        : '6';
-      const result = await worker.recognize(candidate.buffer, { tessedit_pageseg_mode: initialPsm, preserve_interword_spaces: '1' }, { text: true, tsv: true });
-      evaluate(candidate, result, Number(initialPsm));
+      const initialPsm = directFastPath
+        ? selectInitialPageSegmentation(buffer, {
+          ...options,
+          meanSaturation: prepared?.metadata?.meanSaturation,
+          saturatedPixelRatio: prepared?.metadata?.saturatedPixelRatio
+        })
+        : ([3, 4, 6, 11, 12].includes(Number(options.pageSegmentationMode))
+          ? String(Number(options.pageSegmentationMode)) : '6');
+      const recognitionStartedAt = Date.now();
+      const result = await worker.recognize(candidate.buffer, { tessedit_pageseg_mode: initialPsm, preserve_interword_spaces: '1' }, recognitionOutputTypes);
+      evaluate(candidate, result, Number(initialPsm), Date.now() - recognitionStartedAt);
     }
     const initial = [...tested].sort((a, b) => b.score - a.score);
     receiptMode = initial.some(item => isReceiptLike(item.text));
     const first = initial[0];
+    primaryLayoutPass = first;
     const firstReceipt = first && isReceiptLike(first.text) ? receiptStructureScore(first.text, first.confidence) : null;
     // Fast mode should not spend a second full OCR pass merely because printed receipts
     // naturally produce modest confidence scores. Retry only for near-empty/very weak
     // output or a receipt transcript that has lost its item structure.
-    const needsRetry = shouldRetryRecognition(first, receiptMode, firstReceipt);
+    const imageDimensions = getImageDimensions(buffer);
+    const needsRetry = shouldRetryRecognition(first, receiptMode, firstReceipt, {
+      aspectRatio: imageDimensions?.aspectRatio,
+      isJpegPhoto: imageDimensions?.format === 'jpeg',
+      fastPhotoMode: directFastPath && speedMode
+    });
+    // Compare block and column layouts for colorful camera photos; keep the primary result and merge unique rows.
+    const hasExplicitPsm = [3, 4, 6, 11, 12].includes(Number(options.pageSegmentationMode));
+    if (directFastPath && speedMode && !options.suppressAutoRetry && !hasExplicitPsm &&
+        prepared?.metadata?.isColorful === true && Number(first?.pageSegmentation) === 6 && first?.candidate) {
+      const comparisonStartedAt = Date.now();
+      try {
+        const result = await worker.recognize(first.candidate.buffer, {
+          tessedit_pageseg_mode: '4', preserve_interword_spaces: '1'
+        }, recognitionOutputTypes);
+        evaluate(first.candidate, result, 4, Date.now() - comparisonStartedAt);
+        complementaryLayoutPass = tested[tested.length - 1];
+      } catch (error) {
+        warnings.push('Perbandingan layout OCR foto berwarna gagal; hasil utama tetap digunakan. ' + String(error.message || error).slice(0, 180));
+      } finally {
+        stageTimings.layoutComparisonMs += Date.now() - comparisonStartedAt;
+      }
+    }
     let refinementCandidate = null;
     if (!options.suppressAutoRetry && !speedMode && (receiptMode || needsRetry || options.forcePsm4 === true)) {
       // One targeted PSM 4 retry replaces the former two-candidate PSM 4/3 matrix.
@@ -428,25 +654,67 @@ async function recognizeImageInternal(buffer, options = {}) {
         ? (deepCropCandidate || first?.candidate)
         : (first?.candidate || fastCandidate);
       if (retryCandidate) {
+        const recognitionStartedAt = Date.now();
         const result = await worker.recognize(retryCandidate.buffer, {
           tessedit_pageseg_mode: '4', preserve_interword_spaces: '1'
-        }, { text: true, tsv: true });
-        evaluate(retryCandidate, result, 4);
+        }, recognitionOutputTypes);
+        evaluate(retryCandidate, result, 4, Date.now() - recognitionStartedAt);
         if (receiptMode) refinementCandidate = tested.find(item =>
           item.candidate.name === retryCandidate.name && item.pageSegmentation === 4) || null;
       }
     } else if (!options.suppressAutoRetry && speedMode && needsRetry) {
-      const fallback = candidates.find(item => item.name === 'original' && item.name !== fastCandidate.name)
+      let fallback = candidates.find(item => item.name === 'original' && item.name !== fastCandidate.name)
         || candidates.find(item => item.name === 'adaptive-threshold');
+      if (!fallback && directFastPath) {
+        const fallbackPreprocessStartedAt = Date.now();
+        try {
+          prepared = await preprocessImage(buffer, { fastMode: true, photoFastMode: true });
+          stageTimings.preprocessingMs += Date.now() - fallbackPreprocessStartedAt;
+          for (const variant of prepared?.variants || []) candidates.push(variant);
+          fallback = candidates.find(item => item.name === 'clahe-denoised')
+            || candidates.find(item => item.name === 'adaptive-threshold');
+        } catch (error) {
+          warnings.push('Preprocessing cadangan gagal; hasil OCR langsung tetap digunakan. ' + String(error.message || error).slice(0, 240));
+        }
+      }
       if (fallback) {
-        const result = await worker.recognize(fallback.buffer, { tessedit_pageseg_mode: '4', preserve_interword_spaces: '1' }, { text: true, tsv: true });
-        evaluate(fallback, result, 4);
+        fastCandidate = fallback;
+        const fallbackPsm = fallback.name === 'original' ? '4' : selectFallbackPageSegmentation(buffer, first);
+        const recognitionStartedAt = Date.now();
+        const result = await worker.recognize(fallback.buffer, {
+          tessedit_pageseg_mode: fallbackPsm, preserve_interword_spaces: '1'
+        }, recognitionOutputTypes);
+        evaluate(fallback, result, Number(fallbackPsm), Date.now() - recognitionStartedAt);
       }
     }
     stageTimings.tesseractMs = Date.now() - tesseractStartedAt;
-    best = tested.sort((a, b) => b.score - a.score)[0] || null;
+    const selectableTested = tested.filter(item => item !== complementaryLayoutPass);
+    const scoredBest = [...selectableTested].sort((a, b) => b.score - a.score)[0] || null;
+    const alternateTested = complementaryLayoutPass || (first ? tested.find(item => item !== first) : null);
+    const preferInitialCoverage = !complementaryLayoutPass && directFastPath && speedMode &&
+      shouldPreferCoverageFallback(alternateTested, first);
+    const preferAlternateCoverage = !complementaryLayoutPass && directFastPath && speedMode &&
+      shouldPreferCoverageFallback(first, alternateTested);
+    coverageFallbackSelected = preferInitialCoverage || preferAlternateCoverage;
+    best = preferInitialCoverage ? first
+      : (preferAlternateCoverage ? alternateTested : scoredBest);
     if (best) {
       rawText = best.text;
+      if (primaryLayoutPass && complementaryLayoutPass) {
+        const withPrimary = mergeComplementaryOcrText(rawText, primaryLayoutPass.text);
+        const withComplement = mergeComplementaryOcrText(withPrimary.text, complementaryLayoutPass.text);
+        best.text = withComplement.text;
+        rawText = best.text;
+        layoutComparison = {
+          primaryPsm: primaryLayoutPass.pageSegmentation,
+          complementaryPsm: complementaryLayoutPass.pageSegmentation,
+          primaryLines: withPrimary.primaryLines,
+          complementaryLines: withComplement.secondaryLines,
+          mergedLines: withComplement.text.split('\n').filter(Boolean).length,
+          addedLines: withPrimary.addedLines + withComplement.addedLines,
+          durationMs: stageTimings.layoutComparisonMs
+        };
+      }
       if (receiptMode && !speedMode) {
         const refinementSources = [
           refinementCandidate,
@@ -613,7 +881,15 @@ async function recognizeImageInternal(buffer, options = {}) {
       candidatesTested: diagnostics.length, candidateDiagnostics: diagnostics,
       regionRefinements,
       regionCropMetrics,
-      selectionMethod: isReceiptLike(best.text) ? 'receipt-structure-plus-confidence' : 'ocr-confidence-and-coverage'
+      coverageFallbackSelected,
+      colorfulness: prepared?.metadata ? {
+        meanSaturation: prepared.metadata.meanSaturation,
+        saturatedPixelRatio: prepared.metadata.saturatedPixelRatio,
+        selectedColorLayout: best.pageSegmentation === 6 ? 'block-psm6' : 'column-psm4'
+      } : null,
+      layoutComparison,
+      selectionMethod: coverageFallbackSelected ? 'photo-coverage-fallback'
+        : (isReceiptLike(best.text) ? 'receipt-structure-plus-confidence' : 'ocr-confidence-and-coverage')
     },
     paddleText: paddleResult?.text || null,
     paddleLines: paddleResult?.lines || [],
@@ -634,4 +910,9 @@ function recognizeImage(buffer, options = {}) {
   return task;
 }
 
-module.exports = { recognizeImage, recognizeNumericCrops, recognizeTextCrops, normalizeOcrText, scoreRecognition, receiptStructureScore, isReceiptLike, shouldRetryRecognition, shouldRunPaddle };
+module.exports = {
+  recognizeImage, recognizeNumericCrops, recognizeTextCrops, normalizeOcrText,
+  scoreRecognition, receiptStructureScore, isReceiptLike, shouldRetryRecognition, mergeComplementaryOcrText,
+  shouldRunPaddle, getImageDimensions, selectInitialPageSegmentation,
+  selectFallbackPageSegmentation, shouldPreferCoverageFallback
+};
