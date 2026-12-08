@@ -537,6 +537,9 @@ function textItemsToLines(items, viewport = null) {
 }
 
 function getRenderScale(width, height, options = {}) {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    throw new Error('Ukuran halaman PDF tidak valid untuk dirender. Lebar dan tinggi harus berupa angka positif.');
+  }
   const preferred = Math.max(1, Math.min(3, Number(options.scale) || 2));
   const maxDimension = Math.max(800, Math.min(3200, Number(options.maxDimension) || 2400));
   const maxPixels = Math.max(500000, Math.min(8000000, Number(options.maxPixels) || 4500000));

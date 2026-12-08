@@ -1,25 +1,21 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DocOmni — Astryx Enterprise Document Intelligence</title>
+    <title>DocOmni — Ekstraksi dan Konversi Dokumen</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="stylesheet" href="/app.css">
+    <script src="/assets/lucide.js"></script>
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
-        body { font-family: 'Plus Jakarta Sans', sans-serif; }
-        .font-mono-tabular { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+        html { color-scheme: dark; }
     </style>
 </head>
 <body class="bg-[#0f172a] text-slate-100 min-h-screen flex flex-col antialiased selection:bg-indigo-500 selection:text-white">
 
     <!-- Astryx Header / Navbar -->
     <header class="bg-[#1e293b]/80 backdrop-blur-md border-b border-slate-800 sticky top-0 z-50">
-        <div class="max-w-7xl mx-auto px-6 h-18 flex items-center justify-between">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 h-18 flex items-center justify-between">
             <div class="flex items-center space-x-3">
                 <div class="bg-gradient-to-br from-indigo-500 to-violet-600 text-white p-2.5 rounded-2xl shadow-lg shadow-indigo-500/20 flex items-center justify-center">
                     <i data-lucide="layers" class="w-6 h-6"></i>
@@ -27,44 +23,53 @@
                 <div>
                     <div class="flex items-center space-x-2">
                         <span class="text-xl font-bold tracking-tight text-white">DocOmni</span>
-                        <span class="text-[10px] uppercase tracking-wider bg-indigo-500/10 text-indigo-400 font-semibold px-2 py-0.5 rounded-full border border-indigo-500/20">Astryx UI</span>
+                        <span class="text-[10px] uppercase tracking-wider bg-indigo-500/10 text-indigo-400 font-semibold px-2 py-0.5 rounded-full border border-indigo-500/20">Lokal</span>
                     </div>
-                    <p class="text-xs text-slate-400">Enterprise Document Intelligence & Conversion</p>
+                    <p class="hidden sm:block text-xs text-slate-400">Ekstrak teks, ambil data, dan konversi dokumen</p>
                 </div>
             </div>
             
             <!-- Navigation Tabs -->
-            <nav class="hidden md:flex space-x-1 bg-slate-900/60 p-1.5 rounded-2xl border border-slate-800" role="tablist" aria-label="Main Navigation">
-                <button onclick="switchTab('convert')" id="nav-convert" role="tab" aria-selected="true" class="px-5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white transition shadow-sm flex items-center space-x-2">
-                    <i data-lucide="refresh-cw" class="w-4 h-4"></i>
-                    <span>Konversi Format</span>
-                </button>
-                <button onclick="switchTab('extract')" id="nav-extract" role="tab" aria-selected="false" class="px-5 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/50 transition flex items-center space-x-2">
+            <nav class="hidden md:flex space-x-1 bg-slate-900/60 p-1.5 rounded-2xl border border-slate-800" role="tablist" aria-label="Navigasi utama">
+                <button onclick="switchTab('extract')" id="nav-extract" role="tab" aria-selected="true" class="px-4 py-3 min-h-[44px] whitespace-nowrap rounded-xl text-xs font-semibold bg-indigo-600 text-white transition shadow-sm flex items-center space-x-2">
                     <i data-lucide="scan" class="w-4 h-4"></i>
-                    <span>OCR & Ekstraksi Teks</span>
+                    <span>OCR Teks</span>
                 </button>
-                <button onclick="switchTab('data')" id="nav-data" role="tab" aria-selected="false" class="px-5 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/50 transition flex items-center space-x-2">
+                <button onclick="switchTab('convert')" id="nav-convert" role="tab" aria-selected="false" class="px-4 py-3 min-h-[44px] whitespace-nowrap rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/50 transition flex items-center space-x-2">
+                    <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                    <span>Konversi</span>
+                </button>
+                <button onclick="switchTab('data')" id="nav-data" role="tab" aria-selected="false" class="px-4 py-3 min-h-[44px] whitespace-nowrap rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/50 transition flex items-center space-x-2">
                     <i data-lucide="table" class="w-4 h-4"></i>
-                    <span>Extract Data</span>
+                    <span>Data</span>
                 </button>
-                <button onclick="switchTab('history')" id="nav-history" role="tab" aria-selected="false" class="px-5 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/50 transition flex items-center space-x-2">
+                <button onclick="switchTab('history')" id="nav-history" role="tab" aria-selected="false" class="px-4 py-3 min-h-[44px] whitespace-nowrap rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/50 transition flex items-center space-x-2">
                     <i data-lucide="history" class="w-4 h-4"></i>
-                    <span>Riwayat Sesi</span>
+                    <span>Riwayat</span>
                 </button>
             </nav>
 
             <div class="flex items-center space-x-3">
-                <span class="inline-flex items-center space-x-1.5 text-xs text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20 font-medium">
+                <button id="lan-pair-button" type="button" onclick="showLanPairCode()" aria-label="Hubungkan HP ke DocOmni" class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 text-xs font-semibold text-indigo-300 hover:text-white bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/30 px-2 sm:px-3 py-2 rounded-xl transition">
+                    <i data-lucide="smartphone" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Hubungkan HP</span>
+                </button>
+                <span class="inline-flex items-center space-x-1.5 text-xs text-emerald-400 bg-emerald-500/10 px-2 sm:px-3 py-1 rounded-full border border-emerald-500/20 font-medium" aria-label="Layanan siap">
                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                    <span>Backend Ready</span>
+                    <span class="hidden sm:inline">Siap</span>
                 </span>
             </div>
         </div>
-        <nav class="md:hidden flex items-center gap-1 overflow-x-auto whitespace-nowrap px-4 pb-3" role="tablist" aria-label="Mobile Navigation">
-            <button type="button" onclick="switchTab('convert')" data-mobile-nav="convert" role="tab" aria-selected="true" class="flex-none rounded-xl bg-indigo-600 text-white px-3 py-2 text-[11px] font-semibold">Convert</button>
-            <button type="button" onclick="switchTab('extract')" data-mobile-nav="extract" role="tab" aria-selected="false" class="flex-none rounded-xl text-slate-400 px-3 py-2 text-[11px] font-semibold">OCR Text</button>
-            <button type="button" onclick="switchTab('data')" data-mobile-nav="data" role="tab" aria-selected="false" class="flex-none rounded-xl text-slate-400 px-3 py-2 text-[11px] font-semibold">Extract Data</button>
-            <button type="button" onclick="switchTab('history')" data-mobile-nav="history" role="tab" aria-selected="false" class="flex-none rounded-xl text-slate-400 px-3 py-2 text-[11px] font-semibold">History</button>
+        <div id="lan-pair-code-panel" class="hidden mx-4 mb-3 rounded-xl border border-indigo-400/30 bg-indigo-500/10 px-4 py-3 text-center">
+            <div class="text-xs text-indigo-200 font-semibold">Kode untuk menghubungkan HP · berlaku 2 menit · sekali pakai</div>
+            <div id="lan-pair-code-value" class="mt-1 text-3xl tracking-[0.35em] font-bold text-white select-all">------</div>
+            <div id="lan-pair-code-status" class="mt-1 text-[11px] text-indigo-200">Masukkan kode ini pada HP saat diminta.</div>
+        </div>
+        <nav class="md:hidden flex items-center gap-1 overflow-x-auto whitespace-nowrap px-4 pb-3" role="tablist" aria-label="Navigasi">
+            <button type="button" onclick="switchTab('extract')" data-mobile-nav="extract" role="tab" aria-selected="true" class="inline-flex min-h-[44px] flex-none items-center justify-center rounded-xl bg-indigo-600 text-white px-3 py-2 text-xs font-semibold">OCR Teks</button>
+            <button type="button" onclick="switchTab('convert')" data-mobile-nav="convert" role="tab" aria-selected="false" class="inline-flex min-h-[44px] flex-none items-center justify-center rounded-xl text-slate-400 px-3 py-2 text-xs font-semibold">Konversi</button>
+            <button type="button" onclick="switchTab('data')" data-mobile-nav="data" role="tab" aria-selected="false" class="inline-flex min-h-[44px] flex-none items-center justify-center rounded-xl text-slate-400 px-3 py-2 text-xs font-semibold">Data</button>
+            <button type="button" onclick="switchTab('history')" data-mobile-nav="history" role="tab" aria-selected="false" class="inline-flex min-h-[44px] flex-none items-center justify-center rounded-xl text-slate-400 px-3 py-2 text-xs font-semibold">Riwayat</button>
         </nav>
     </header>
 
@@ -72,24 +77,28 @@
     <main class="flex-grow max-w-7xl w-full mx-auto px-6 py-10">
 
         <!-- TAB 1: KONVERSI FORMAT -->
-        <section id="tab-convert" class="space-y-8" role="tabpanel">
+        <section id="tab-convert" class="space-y-8 hidden" role="tabpanel">
             <div class="max-w-2xl space-y-2">
-                <h1 class="text-3xl font-bold tracking-tight text-white">Universal Format Conversion</h1>
-                <p class="text-sm text-slate-400">Konversi dokumen dengan rekonstruksi struktur, teks, dan tabel agar hasil Word tetap dapat diedit.</p>
+                <h1 class="text-3xl font-bold tracking-tight text-white">Konversi Dokumen</h1>
+                <p class="text-sm text-slate-400">Ubah dokumen ke PDF, Word, Excel, atau PowerPoint. Pilih hasil yang sesuai dengan kebutuhan Anda.</p>
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 <!-- Dropzone & Config (2 Cols) -->
                 <div class="lg:col-span-2 space-y-6">
+                    <div id="upload-feedback-convert" class="hidden rounded-xl border px-4 py-3 text-sm" tabindex="-1" aria-live="polite"></div>
                     <div id="dropzone-convert" class="border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-3xl p-10 text-center bg-slate-900/40 backdrop-blur-sm transition-all cursor-pointer relative group" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event, 'convert')">
-                        <input type="file" id="file-input-convert" accept=".pdf,.docx,.xlsx,.xlsm,.pptx,.csv,.tsv,.png,.jpg,.jpeg,.webp,.txt,.md" class="absolute inset-0 opacity-0 cursor-pointer" onchange="handleFileSelect(event, 'convert')" aria-label="Upload file for conversion">
+                        <input type="file" id="file-input-convert" accept=".pdf,.docx,.xlsx,.xlsm,.pptx,.csv,.tsv,.png,.jpg,.jpeg,.webp,.txt,.md" class="absolute inset-0 opacity-0 cursor-pointer" onchange="handleFileSelect(event, 'convert')" aria-label="Pilih berkas untuk dikonversi" aria-describedby="convert-upload-help upload-feedback-convert">
                         <div class="flex flex-col items-center space-y-4">
                             <div class="w-18 h-18 bg-indigo-500/10 text-indigo-400 rounded-2xl flex items-center justify-center border border-indigo-500/20 group-hover:scale-105 transition">
                                 <i data-lucide="upload-cloud" class="w-8 h-8"></i>
                             </div>
                             <div class="space-y-1">
-                                <p class="text-sm font-semibold text-slate-200">Seret berkas ke sini atau <span class="text-indigo-400 underline underline-offset-4">pilih dari komputer</span></p>
-                                <p class="text-xs text-slate-500">PDF, DOCX, XLSX, PPTX, PNG, JPG, TXT, MD · Maks. 20 MB</p>
+                                <span class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20">
+                                    <i data-lucide="upload" class="h-4 w-4"></i>Pilih berkas
+                                </span>
+                                <p class="text-sm font-medium text-slate-300">atau seret berkas ke area ini</p>
+                                <p id="convert-upload-help" class="text-xs text-slate-400">PDF, Word, Excel, PowerPoint, gambar, TXT, MD · Maks. 20 MB</p>
                             </div>
                         </div>
                     </div>
@@ -106,7 +115,7 @@
                                     <span id="selected-file-size" class="text-xs text-slate-400">1.2 MB</span>
                                 </div>
                             </div>
-                            <button onclick="resetUpload('convert')" class="text-slate-400 hover:text-red-400 transition p-2 rounded-xl hover:bg-slate-800" aria-label="Remove file">
+                            <button onclick="resetUpload('convert')" class="text-slate-400 hover:text-red-400 transition p-2 rounded-xl hover:bg-slate-800" aria-label="Hapus berkas">
                                 <i data-lucide="x" class="w-5 h-5"></i>
                             </button>
                         </div>
@@ -174,23 +183,27 @@
         </section>
 
         <!-- TAB 2: EKSTRAKSI OCR & TABEL -->
-        <section id="tab-extract" class="space-y-8 hidden" role="tabpanel">
+        <section id="tab-extract" class="space-y-8" role="tabpanel">
             <div class="max-w-2xl space-y-2">
-                <h1 class="text-3xl font-bold tracking-tight text-white">OCR Gambar & Ekstraksi Teks</h1>
-                <p class="text-sm text-slate-400">Baca teks dari gambar PNG, JPG, dan WebP dengan OCR Bahasa Indonesia + Inggris. PDF digital dapat diekstrak; OCR digunakan untuk halaman yang terdeteksi sebagai scan.</p>
+                <h1 class="text-3xl font-bold tracking-tight text-white">Ekstrak Teks</h1>
+                <p class="text-sm text-slate-400">Ambil teks dari foto, scan, atau PDF. Periksa kembali angka dan nama pada hasil sebelum digunakan.</p>
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 <div class="lg:col-span-2 space-y-6">
+                    <div id="upload-feedback-extract" class="hidden rounded-xl border px-4 py-3 text-sm" tabindex="-1" aria-live="polite"></div>
                     <div id="dropzone-extract" class="border-2 border-dashed border-slate-700 hover:border-violet-500 rounded-3xl p-10 text-center bg-slate-900/40 backdrop-blur-sm transition-all cursor-pointer relative group" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event, 'extract')">
-                        <input type="file" id="file-input-extract" accept=".pdf,.png,.jpg,.jpeg,.webp" class="absolute inset-0 opacity-0 cursor-pointer" onchange="handleFileSelect(event, 'extract')" aria-label="Upload image for OCR extraction">
+                        <input type="file" id="file-input-extract" accept=".pdf,.png,.jpg,.jpeg,.webp" class="absolute inset-0 opacity-0 cursor-pointer" onchange="handleFileSelect(event, 'extract')" aria-label="Pilih foto, scan, atau PDF" aria-describedby="extract-upload-help upload-feedback-extract">
                         <div class="flex flex-col items-center space-y-4">
                             <div class="w-18 h-18 bg-violet-500/10 text-violet-400 rounded-2xl flex items-center justify-center border border-violet-500/20 group-hover:scale-105 transition">
                                 <i data-lucide="scan" class="w-8 h-8"></i>
                             </div>
                             <div class="space-y-1">
-                                <p class="text-sm font-semibold text-slate-200">Unggah Foto / Scan Dokumen di sini</p>
-                                <p class="text-xs text-slate-400">PNG, JPG, WebP, dan PDF digital (maks. 20 MB)</p>
+                                <span class="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-500/20">
+                                    <i data-lucide="upload" class="h-4 w-4"></i>Pilih berkas
+                                </span>
+                                <p class="text-sm font-medium text-slate-300">atau seret foto, scan, atau PDF ke area ini</p>
+                                <p id="extract-upload-help" class="text-xs text-slate-400">PNG, JPG, WebP, atau PDF · Maks. 20 MB</p>
                             </div>
                         </div>
                     </div>
@@ -206,11 +219,19 @@
                                     <span class="text-xs text-slate-400">Siap diproses dengan OCR / parser dokumen</span>
                                 </div>
                             </div>
-                            <button onclick="resetUpload('extract')" class="text-slate-400 hover:text-red-400 transition p-2 rounded-xl hover:bg-slate-800" aria-label="Cancel">
+                            <button onclick="resetUpload('extract')" class="text-slate-400 hover:text-red-400 transition p-2 rounded-xl hover:bg-slate-800" aria-label="Batalkan pemilihan">
                                 <i data-lucide="x" class="w-5 h-5"></i>
                             </button>
                         </div>
 
+                        <div class="space-y-2 rounded-2xl border border-slate-800 bg-slate-950/50 p-4">
+                            <label for="extract-ocr-mode" class="block text-xs font-semibold text-slate-200">Mode OCR</label>
+                            <select id="extract-ocr-mode" class="w-full rounded-xl border border-slate-700 bg-slate-900 text-sm text-white px-3 py-2.5">
+                                <option value="fast" selected>Cepat (disarankan)</option>
+                                <option value="accurate">Lebih teliti (pemrosesan lebih lama)</option>
+                            </select>
+                            <p class="text-xs leading-relaxed text-slate-400">Pilih Cepat untuk hasil awal. Gunakan Lebih teliti jika dokumen sulit dibaca atau hasil awal perlu diperiksa ulang.</p>
+                        </div>
                         <button onclick="startBackendExtraction()" class="w-full bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold py-3.5 rounded-2xl shadow-lg shadow-violet-500/25 transition flex items-center justify-center space-x-2 text-sm">
                             <i data-lucide="cpu" class="w-4 h-4"></i>
                             <span>Jalankan OCR & Ekstraksi</span>
@@ -221,8 +242,8 @@
                         <div class="inline-flex p-4 bg-violet-500/10 text-violet-400 rounded-2xl border border-violet-500/20 animate-spin">
                             <i data-lucide="loader-2" class="w-8 h-8"></i>
                         </div>
-                        <h3 class="font-bold text-white text-base">Neural OCR Sedang Memindai...</h3>
-                        <p class="text-xs text-slate-400">Mengenali karakter pada gambar dan membaca teks dokumen...</p>
+                        <h3 class="font-bold text-white text-base">Sedang membaca dokumen</h3>
+                        <p class="text-sm text-slate-400">Teks sedang dikenali. Dokumen tetap diproses di komputer ini.</p>
                     </div>
                 </div>
 
@@ -233,7 +254,7 @@
                             <span>OCR Lokal</span>
                         </h3>
                         <p class="text-xs text-slate-400 leading-relaxed">
-                            Menggunakan Tesseract.js untuk OCR gambar. Hasil OCR dapat keliru pada foto buram, miring, atau resolusi rendah; selalu periksa kembali angka dan nama.
+                            Dokumen diproses di komputer ini. Foto buram atau miring dapat menurunkan hasil; periksa kembali angka dan nama sebelum menyalin.
                         </p>
                     </div>
                 </div>
@@ -245,23 +266,27 @@
             <div class="max-w-3xl space-y-2">
                 <div class="inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-300">
                     <i data-lucide="database" class="w-3.5 h-3.5"></i>
-                    Tahap 1 · Structured Dataset
+                    Dataset terstruktur
                 </div>
-                <h1 class="text-3xl font-bold tracking-tight text-white">Extract Data</h1>
-                <p class="text-sm text-slate-400">Ubah tabel dari PDF, Word, Excel, PowerPoint, CSV, dan gambar menjadi dataset terstruktur. Periksa dan edit hasilnya sebelum ekspor ke Excel, CSV, atau JSON.</p>
+                <h1 class="text-3xl font-bold tracking-tight text-white">Ambil Data dari Dokumen</h1>
+                <p class="text-sm text-slate-400">Ambil tabel dan isi struk menjadi dataset. Periksa hasilnya, lalu ekspor ke Excel, CSV, atau JSON.</p>
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 <div class="lg:col-span-2 space-y-6">
+                    <div id="upload-feedback-data" class="hidden rounded-xl border px-4 py-3 text-sm" tabindex="-1" aria-live="polite"></div>
                     <div id="dropzone-data" class="border-2 border-dashed border-slate-700 hover:border-emerald-500 rounded-3xl p-10 text-center bg-slate-900/40 transition-all cursor-pointer relative group" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event, 'data')">
-                        <input type="file" id="file-input-data" multiple accept=".pdf,.docx,.xlsx,.xlsm,.pptx,.csv,.tsv,.txt,.md,.png,.jpg,.jpeg,.webp" class="absolute inset-0 opacity-0 cursor-pointer" onchange="handleFileSelect(event, 'data')" aria-label="Upload multiple documents for structured data extraction">
+                        <input type="file" id="file-input-data" multiple accept=".pdf,.docx,.xlsx,.xlsm,.pptx,.csv,.tsv,.txt,.md,.png,.jpg,.jpeg,.webp" class="absolute inset-0 opacity-0 cursor-pointer" onchange="handleFileSelect(event, 'data')" aria-label="Pilih satu atau beberapa dokumen untuk diambil datanya" aria-describedby="data-upload-help upload-feedback-data">
                         <div class="flex flex-col items-center space-y-4">
                             <div class="w-18 h-18 bg-emerald-500/10 text-emerald-400 rounded-2xl flex items-center justify-center border border-emerald-500/20 group-hover:scale-105 transition">
                                 <i data-lucide="table-properties" class="w-8 h-8"></i>
                             </div>
                             <div class="space-y-1">
-                                <p class="text-sm font-semibold text-slate-200">Seret atau pilih satu maupun beberapa dokumen</p>
-                                <p class="text-xs text-slate-500">PDF, DOCX, XLSX, PPTX, CSV, TSV, PNG, JPG, TXT · Maks. 10 file, 20 MB per file, 100 MB total</p>
+                                <span class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-500/20">
+                                    <i data-lucide="upload" class="h-4 w-4"></i>Pilih dokumen
+                                </span>
+                                <p class="text-sm font-medium text-slate-300">atau seret dokumen ke area ini</p>
+                                <p id="data-upload-help" class="text-xs text-slate-400">Pilih hingga 10 berkas · Maks. 20 MB per berkas, 100 MB total</p>
                             </div>
                         </div>
                     </div>
@@ -275,39 +300,39 @@
                                     <span id="data-file-size" class="text-xs text-slate-400">Siap diproses</span>
                                 </div>
                             </div>
-                            <button onclick="resetUpload('data')" class="text-slate-400 hover:text-red-400 p-2 rounded-xl" aria-label="Remove file"><i data-lucide="x" class="w-5 h-5"></i></button>
+                            <button onclick="resetUpload('data')" class="text-slate-400 hover:text-red-400 p-2 rounded-xl" aria-label="Hapus berkas"><i data-lucide="x" class="w-5 h-5"></i></button>
                         </div>
                         <div id="data-file-list" class="rounded-2xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-300 space-y-1"></div>
                         <div class="rounded-2xl border border-slate-800 bg-slate-950/60 p-4 text-xs text-slate-400 leading-relaxed">
                             Proses beberapa struk atau dokumen sekaligus. Setiap file mendapat document_id sendiri agar data dari dokumen berbeda tidak tercampur. Pilih bentuk dataset yang ingin dibuat.
                         </div>
                         <div class="space-y-2">
-                            <p class="text-xs font-semibold text-slate-300">PILIH OUTPUT DATASET</p>
+                            <p class="text-sm font-semibold text-slate-200">Bentuk data hasil</p>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <label class="flex items-start gap-3 rounded-2xl border border-indigo-500/40 bg-indigo-500/10 p-4 cursor-pointer">
                                     <input type="radio" name="data-output-mode" value="receipt-summary" checked class="mt-0.5 accent-indigo-500">
                                     <span class="space-y-1">
-                                        <span class="block text-xs font-semibold text-white">Receipt Summary</span>
-                                        <span class="block text-[11px] leading-relaxed text-slate-400">Satu baris untuk setiap struk/dokumen: tanggal, merchant, nomor, subtotal, pajak, total, dan pembayaran.</span>
+                                        <span class="block text-sm font-semibold text-white">Ringkasan struk</span>
+                                        <span class="block text-xs leading-relaxed text-slate-400">Satu baris per struk: tanggal, toko, nomor, subtotal, pajak, total, dan pembayaran.</span>
                                     </span>
                                 </label>
                                 <label class="flex items-start gap-3 rounded-2xl border border-slate-700 bg-slate-950/40 p-4 cursor-pointer">
                                     <input type="radio" name="data-output-mode" value="receipt-items" class="mt-0.5 accent-indigo-500">
                                     <span class="space-y-1">
-                                        <span class="block text-xs font-semibold text-white">Receipt Item Dataset</span>
-                                        <span class="block text-[11px] leading-relaxed text-slate-400">Satu baris untuk setiap barang. Semua item dari banyak struk digabung dan tetap terhubung melalui receipt_id.</span>
+                                        <span class="block text-sm font-semibold text-white">Rincian per barang</span>
+                                        <span class="block text-xs leading-relaxed text-slate-400">Satu baris per barang. Data tetap terhubung ke struk asal saat beberapa struk diproses.</span>
                                     </span>
                                 </label>
                             </div>
                         </div>
                         <div class="rounded-2xl border border-slate-800 bg-slate-950/40 p-4 space-y-2">
-                            <label for="data-ocr-mode" class="block text-xs font-semibold text-slate-200">Metode OCR</label>
+                            <label for="data-ocr-mode" class="block text-sm font-semibold text-slate-200">Cara membaca dokumen</label>
                             <select id="data-ocr-mode" class="w-full rounded-xl border border-slate-700 bg-slate-900 text-sm text-white px-3 py-2.5">
-                                <option value="auto" selected>Auto Detect (disarankan)</option>
-                                <option value="fast">Cepat — Tesseract saja</option>
-                                <option value="deep">Akurasi tinggi — Deep OCR + PaddleOCR</option>
+                                <option value="auto" selected>Otomatis (disarankan)</option>
+                                <option value="fast">Cepat</option>
+                                <option value="deep">Lebih teliti (pemrosesan lebih lama)</option>
                             </select>
-                            <p class="text-[11px] leading-relaxed text-slate-500">Auto Detect mengarahkan screenshot PNG beresolusi tinggi ke Tesseract Fast. Foto/scan atau sumber yang tidak pasti memakai Deep OCR. Format dokumen digital tetap memakai parser native.</p>
+                            <p class="text-xs leading-relaxed text-slate-400">Otomatis memilih cara baca yang sesuai dengan dokumen. Pilih Lebih teliti untuk foto atau scan yang hasilnya sulit dibaca.</p>
                         </div>
                         <button onclick="startStructuredDataExtraction()" class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold py-3.5 rounded-2xl shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-2 text-sm">
                             <i data-lucide="database" class="w-4 h-4"></i><span>Ekstrak menjadi Dataset</span>
@@ -324,7 +349,7 @@
                 <div class="space-y-6">
                     <div class="bg-slate-900/60 border border-slate-800 rounded-3xl p-6 space-y-4">
                         <h3 class="font-semibold text-white text-sm flex items-center gap-2"><i data-lucide="shield-check" class="w-5 h-5 text-emerald-400"></i><span>Transparansi Ekstraksi</span></h3>
-                        <p class="text-xs text-slate-400 leading-relaxed">Setiap tabel menampilkan metode ekstraksi dan peringatan. Skor OCR ditampilkan hanya saat mesin OCR menyediakan pengukuran confidence; parser native tidak diberi skor akurasi buatan. Periksa angka, tanggal, dan nilai penting terhadap dokumen sumber.</p>
+                        <p class="text-xs text-slate-400 leading-relaxed">Setiap tabel menjelaskan asal data dan hal yang perlu diperiksa. Cocokkan angka, tanggal, dan nilai penting dengan dokumen sumber sebelum mengekspor.</p>
                     </div>
                     <div class="bg-slate-900/60 border border-slate-800 rounded-3xl p-6 space-y-3">
                         <h3 class="font-semibold text-white text-sm">Format ekspor</h3>
@@ -340,7 +365,7 @@
             <div id="data-result-panel" class="hidden bg-slate-900/80 border border-slate-800 rounded-3xl p-5 md:p-7 space-y-5 shadow-xl">
                 <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b border-slate-800 pb-4">
                     <div class="min-w-0">
-                        <h2 class="text-lg font-bold text-white">Dataset Preview</h2>
+                        <h2 class="text-lg font-bold text-white">Pratinjau Dataset</h2>
                         <p id="data-source-summary" class="text-xs text-slate-400 mt-1"></p>
                     </div>
                     <button onclick="resetUpload('data')" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded-xl border border-slate-700">Pilih dokumen lain</button>
@@ -352,7 +377,7 @@
                             <h3 class="text-sm font-bold text-white">Analisis Struk & Rekonstruksi</h3>
                             <p class="text-[11px] text-slate-400">Nilai hasil perhitungan ditampilkan terpisah dari teks OCR asli.</p>
                         </div>
-                        <span class="text-[10px] rounded-full px-2 py-1 border border-amber-500/30 text-amber-300">Perlu verifikasi</span>
+                        <span id="receipt-analysis-review-status" role="status" aria-live="polite" class="text-[10px] rounded-full px-2 py-1 border border-amber-500/30 text-amber-300">Perlu verifikasi</span>
                     </div>
                     <div id="receipt-analysis-content" class="space-y-2"></div>
                 </div>
@@ -412,7 +437,21 @@
                         </h3>
                         <span id="result-filename-badge" class="text-[11px] bg-slate-800 text-slate-300 px-2.5 py-1 rounded-lg border border-slate-700">dokumen.pdf</span>
                     </div>
-                    <div class="flex-grow bg-slate-950/60 rounded-2xl flex flex-col items-center justify-center p-4 text-center border border-slate-800/80 relative overflow-hidden">
+                    <div id="ocr-review-controls" class="hidden flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="changeReviewPage(-1)" class="px-2.5 py-1.5 bg-slate-800 text-slate-200 rounded-lg border border-slate-700 text-xs" aria-label="Halaman sebelumnya">‹</button>
+                            <span id="ocr-review-page-label" class="text-[11px] text-slate-400">Halaman 1 dari 1</span>
+                            <button type="button" onclick="changeReviewPage(1)" class="px-2.5 py-1.5 bg-slate-800 text-slate-200 rounded-lg border border-slate-700 text-xs" aria-label="Halaman berikutnya">›</button>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="changeReviewZoom(-1)" class="px-2.5 py-1.5 bg-slate-800 text-slate-200 rounded-lg border border-slate-700 text-xs" aria-label="Perkecil pratinjau">−</button>
+                            <span id="ocr-review-zoom-label" class="text-[11px] text-slate-500">100%</span>
+                            <button type="button" onclick="changeReviewZoom(1)" class="px-2.5 py-1.5 bg-slate-800 text-slate-200 rounded-lg border border-slate-700 text-xs" aria-label="Perbesar pratinjau">+</button>
+                        </div>
+                    </div>
+                    <div id="ocr-review-notice" class="hidden text-[11px] text-amber-300 rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2"></div>
+                    <div id="preview-source-stage" class="flex-grow min-h-0 bg-slate-950/60 rounded-2xl flex flex-col items-center justify-center p-4 text-center border border-slate-800/80 relative overflow-auto">
+                        <canvas id="ocr-review-canvas" class="hidden rounded-xl cursor-crosshair"></canvas>
                         <img id="preview-image-display" src="" alt="Preview" class="max-h-full max-w-full object-contain rounded-xl hidden">
                         <iframe id="preview-pdf-display" title="Pratinjau PDF sumber" class="w-full h-[560px] rounded-xl border-0 bg-slate-950 hidden"></iframe>
                         <div id="preview-placeholder" class="space-y-3">
@@ -435,7 +474,28 @@
                         </button>
                     </div>
 
-                    <div class="flex-grow relative">
+                    <div id="ocr-review-panel" class="hidden rounded-xl border border-violet-500/20 bg-violet-500/5 p-3 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span id="ocr-review-mode-status" class="text-[11px] font-semibold text-violet-200">Mode OCR</span>
+                            <button type="button" onclick="selectNextFlaggedReviewWord()" class="text-[11px] text-amber-300 hover:text-amber-200">Kata meragukan berikutnya</button>
+                        </div>
+                        <div class="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-300">
+                            <span id="ocr-review-selection">Pilih kata pada gambar atau teks.</span>
+                            <span id="ocr-review-confidence"></span>
+                            <span id="ocr-review-engine"></span>
+                        </div>
+                        <p id="ocr-review-reason" class="hidden text-[11px] text-amber-300"></p>
+                        <div id="ocr-candidate-area" class="hidden rounded-lg bg-slate-950/70 p-2 text-[11px] text-slate-300">
+                            <div id="ocr-candidate-description"></div>
+                            <button id="ocr-use-alternative" type="button" onclick="applyReviewAlternative()" class="hidden mt-2 px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white">Gunakan kandidat baris ini</button>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <input id="ocr-manual-word-correction" type="text" class="min-w-[140px] flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white" placeholder="Koreksi kata terpilih">
+                            <button type="button" onclick="applyManualWordCorrection()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-100 text-[11px]">Terapkan koreksi</button>
+                            <button id="ocr-mark-verified" type="button" onclick="toggleReviewWordVerified()" class="px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-200 text-[11px]">Tandai terverifikasi</button>
+                        </div>
+                    </div>
+                    <div class="flex-grow relative min-h-0">
                         <textarea id="result-text-output" class="w-full h-full bg-slate-950/80 border border-slate-800 rounded-2xl p-4 text-xs font-mono-tabular text-slate-200 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500/50 leading-relaxed" placeholder="Hasil ekstraksi akan tampil di sini..." readonly></textarea>
                         <div id="result-file-ready" class="hidden w-full h-full bg-slate-950/80 border border-emerald-800/50 rounded-2xl p-6 flex-col items-center justify-center text-center space-y-4">
                             <i data-lucide="file-check-2" class="w-14 h-14 text-emerald-400 mx-auto"></i>
@@ -443,6 +503,10 @@
                             <p class="text-xs text-slate-400 space-y-1" id="file-ready-detail"></p>
                         </div>
                     </div>
+                    <details id="raw-ocr-details" class="hidden text-[11px] text-slate-400">
+                        <summary class="cursor-pointer">Lihat OCR mentah (tidak berubah oleh koreksi)</summary>
+                        <textarea id="raw-ocr-text" readonly class="mt-2 w-full h-24 bg-slate-950 border border-slate-800 rounded-xl p-3 text-[11px] font-mono-tabular text-slate-400 resize-y"></textarea>
+                    </details>
 
                     <div class="flex items-center justify-between pt-3 border-t border-slate-800">
                         <span id="result-meta" class="text-xs text-slate-500">Teks hasil ekstraksi dokumen</span>
@@ -499,23 +563,102 @@
 
     <!-- Astryx Footer -->
     <footer class="bg-slate-950 border-t border-slate-900 mt-16 py-8 text-center text-xs text-slate-500">
-        <p>&copy; 2026 DocOmni. Powered by open-source document parsers and OCR.</p>
+        <p>&copy; 2026 DocOmni · Dokumen diproses secara lokal.</p>
     </footer>
 
     <!-- Script JavaScript -->
     <script>
+        let lanPairStatusPoll = null;
+        let lanPairHideTimer = null;
+        let lanPairStatusCheckInFlight = false;
+
+        function stopLanPairStatusPolling() {
+            if (lanPairStatusPoll) {
+                clearInterval(lanPairStatusPoll);
+                lanPairStatusPoll = null;
+            }
+        }
+
+        async function checkLanPairStatus() {
+            if (lanPairStatusCheckInFlight) return;
+            lanPairStatusCheckInFlight = true;
+            try {
+                const response = await fetch('/api/lan/pair-status', { cache: 'no-store' });
+                if (!response.ok) return;
+                const result = await response.json();
+                const panel = document.getElementById('lan-pair-code-panel');
+                const value = document.getElementById('lan-pair-code-value');
+                const status = document.getElementById('lan-pair-code-status');
+                if (result.connected) {
+                    stopLanPairStatusPolling();
+                    value.textContent = '✓';
+                    status.textContent = 'HP berhasil terhubung. Panel ditutup otomatis; akses HP tetap aktif.';
+                    clearTimeout(lanPairHideTimer);
+                    lanPairHideTimer = window.setTimeout(() => panel.classList.add('hidden'), 1800);
+                } else if (result.expired) {
+                    stopLanPairStatusPolling();
+                    value.textContent = 'KEDALUWARSA';
+                    status.textContent = 'Kode telah kedaluwarsa atau terlalu banyak percobaan. Buat kode baru.';
+                }
+            } catch (error) {
+                console.warn('[DocOmni] Status pairing belum dapat diperiksa:', error);
+            } finally {
+                lanPairStatusCheckInFlight = false;
+            }
+        }
+
+        async function showLanPairCode() {
+            const panel = document.getElementById('lan-pair-code-panel');
+            const value = document.getElementById('lan-pair-code-value');
+            const status = document.getElementById('lan-pair-code-status');
+            stopLanPairStatusPolling();
+            clearTimeout(lanPairHideTimer);
+            lanPairStatusCheckInFlight = false;
+            if (location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+                status.textContent = 'Buka halaman ini di komputer AA untuk membuat kode pairing.';
+                panel.classList.remove('hidden');
+                return;
+            }
+            panel.classList.remove('hidden');
+            value.textContent = '......';
+            status.textContent = 'Membuat kode aman...';
+            try {
+                const response = await fetch('/api/lan/pair-code', { cache: 'no-store' });
+                const result = await response.json();
+                if (!response.ok || !result.success) throw new Error(result.error || 'Gagal membuat kode pairing.');
+                value.textContent = result.code;
+                status.textContent = 'Masukkan 6 angka ini di HP. Kode berlaku 2 menit dan hanya bisa dipakai sekali.';
+                lanPairStatusPoll = window.setInterval(checkLanPairStatus, 1000);
+                await checkLanPairStatus();
+            } catch (error) {
+                value.textContent = 'GAGAL';
+                status.textContent = error.message;
+            }
+        }
+
         async function docomniFetch(url, options = {}) {
             const headers = new Headers(options.headers || {});
-            let key = sessionStorage.getItem('docomniLanAccessKey');
+            let key = localStorage.getItem('docomniLanAccessKey');
             if (key) headers.set('X-DocOmni-Access-Key', key);
             let response = await fetch(url, { ...options, headers });
             if (response.status === 401 && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-                key = window.prompt('Masukkan kunci akses LAN DocOmni dari komputer pemroses:');
-                if (key) {
-                    sessionStorage.setItem('docomniLanAccessKey', key.trim());
-                    headers.set('X-DocOmni-Access-Key', key.trim());
+                const code = window.prompt('Masukkan 6 angka kode Hubungkan HP yang tampil di komputer AA (cukup sekali untuk perangkat ini):');
+                if (code) {
+                    const pairingResponse = await fetch('/api/lan/pair', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ code: code.trim() })
+                    });
+                    const pairing = await pairingResponse.json().catch(() => ({}));
+                    if (!pairingResponse.ok || !pairing.success || !pairing.accessKey) {
+                        window.alert(pairing.error || 'Kode pairing tidak valid. Buat kode baru di komputer AA.');
+                        return response;
+                    }
+                    key = pairing.accessKey;
+                    localStorage.setItem('docomniLanAccessKey', key);
+                    headers.set('X-DocOmni-Access-Key', key);
                     response = await fetch(url, { ...options, headers });
-                    if (response.status === 401) sessionStorage.removeItem('docomniLanAccessKey');
+                    if (response.status === 401) localStorage.removeItem('docomniLanAccessKey');
                 }
             }
             return response;
@@ -523,16 +666,21 @@
 
         lucide.createIcons();
 
-        let activeTab = 'convert';
+        let activeTab = 'extract';
         let currentFile = null;
         let currentDataFiles = [];
         let selectedFormat = 'pdf';
         let historyList = [];
+        let activeHistoryEntry = null;
         let fileDataURL = null;
         let filePreviewURL = null;
         let currentDownload = null;
         let currentDataExtraction = null;
         let selectedDataTableIndex = 0;
+        let ocrReviewState = null;
+        let pdfReviewModulePromise = null;
+        let pdfReviewDocument = null;
+        let reviewResizeBound = false;
 
         function switchTab(tab) {
             activeTab = tab;
@@ -569,6 +717,32 @@
             lucide.createIcons();
         }
 
+        function clearUploadFeedback(mode) {
+            const feedback = document.getElementById('upload-feedback-' + mode);
+            if (!feedback) return;
+            feedback.textContent = '';
+            feedback.classList.add('hidden');
+            feedback.classList.remove('border-rose-500/40', 'bg-rose-500/10', 'text-rose-200', 'border-amber-500/40', 'bg-amber-500/10', 'text-amber-200');
+            feedback.setAttribute('aria-live', 'polite');
+        }
+
+        function showUploadFeedback(mode, message, type = 'error') {
+            const feedback = document.getElementById('upload-feedback-' + mode);
+            if (!feedback) return;
+            const warning = type === 'warning';
+            feedback.textContent = message;
+            feedback.classList.remove('hidden');
+            feedback.classList.toggle('border-rose-500/40', !warning);
+            feedback.classList.toggle('bg-rose-500/10', !warning);
+            feedback.classList.toggle('text-rose-200', !warning);
+            feedback.classList.toggle('border-amber-500/40', warning);
+            feedback.classList.toggle('bg-amber-500/10', warning);
+            feedback.classList.toggle('text-amber-200', warning);
+            feedback.setAttribute('role', warning ? 'status' : 'alert');
+            feedback.setAttribute('aria-live', warning ? 'polite' : 'assertive');
+            if (!warning) feedback.focus();
+        }
+
         function handleDragOver(e) { e.preventDefault(); e.stopPropagation(); }
         function handleDragLeave(e) { e.preventDefault(); e.stopPropagation(); }
         function handleDrop(e, mode) {
@@ -584,6 +758,7 @@
         }
 
         function processDataFiles(files) {
+            clearUploadFeedback('data');
             const allowed = /\.(pdf|docx|xlsx|xlsm|pptx|csv|tsv|png|jpe?g|webp|txt|md)$/i;
             const valid = [];
             const errors = [];
@@ -593,15 +768,15 @@
                 else valid.push(file);
             }
             if (!valid.length) {
-                alert(errors.join('\n') || 'Pilih minimal satu dokumen.');
+                showUploadFeedback('data', errors.slice(0, 3).join(' ') || 'Pilih minimal satu dokumen dengan format yang didukung.');
                 return;
             }
             if (valid.length > 10) {
-                alert('Maksimal 10 file dalam satu batch.'); return;
+                showUploadFeedback('data', 'Pilih maksimal 10 berkas sekaligus.'); return;
             }
             const batchBytes = valid.reduce((sum, file) => sum + file.size, 0);
             if (batchBytes > 100 * 1024 * 1024) {
-                alert('Ukuran total batch maksimal 100 MB.'); return;
+                showUploadFeedback('data', 'Ukuran total berkas melebihi 100 MB. Pilih lebih sedikit berkas atau gunakan berkas yang lebih kecil.'); return;
             }
             currentDataFiles = valid;
             currentFile = valid[0];
@@ -627,19 +802,26 @@
                 row.append(name, size);
                 list.appendChild(row);
             });
-            if (errors.length) alert('Beberapa file dilewati:\n' + errors.join('\n'));
+            if (errors.length) showUploadFeedback('data', errors.length + ' berkas dilewati karena format tidak didukung atau ukuran melebihi 20 MB.');
         }
 
         function processFile(file, mode) {
-            const allowed = /\.(pdf|docx|xlsx|xlsm|pptx|csv|tsv|png|jpe?g|webp|txt|md)$/i;
+            if (mode === 'extract') { pdfReviewDocument = null; ocrReviewState = null; }
+            const allowed = mode === 'extract'
+                ? /\.(pdf|png|jpe?g|webp)$/i
+                : /\.(pdf|docx|xlsx|xlsm|pptx|csv|tsv|png|jpe?g|webp|txt|md)$/i;
             if (!allowed.test(file.name)) {
-                alert('Format file tidak didukung.');
+                showUploadFeedback(mode, mode === 'extract'
+                    ? 'Pilih PNG, JPG, WebP, atau PDF untuk ekstraksi teks.'
+                    : 'Pilih PDF, Word, Excel, PowerPoint, CSV, TSV, gambar, TXT, atau MD.');
                 return;
             }
             if (file.size > 20 * 1024 * 1024) {
-                alert('Ukuran file maksimal 20 MB.');
+                showUploadFeedback(mode, 'Ukuran berkas maksimal 20 MB. Pilih berkas yang lebih kecil.');
                 return;
             }
+
+            clearUploadFeedback(mode);
 
             if (filePreviewURL) { URL.revokeObjectURL(filePreviewURL); filePreviewURL = null; }
             currentFile = file;
@@ -672,7 +854,7 @@
                     fileDataURL = event.target.result;
                     showSelectedFile();
                 };
-                reader.onerror = () => alert('Gagal membaca file gambar.');
+                reader.onerror = () => showUploadFeedback(mode, 'Berkas gambar tidak dapat dibaca. Pilih berkas lain atau coba simpan ulang gambar.');
                 reader.readAsDataURL(file);
             } else {
                 showSelectedFile();
@@ -686,6 +868,7 @@
             currentFile = null;
             currentDownload = null;
             fileDataURL = null;
+            if (mode === 'extract') { pdfReviewDocument = null; ocrReviewState = null; }
             if (mode === 'convert') {
                 document.getElementById('dropzone-convert').classList.remove('hidden');
                 document.getElementById('file-config-convert').classList.add('hidden');
@@ -719,6 +902,10 @@
                 hint.textContent = 'Excel dibuat dari tabel dan dataset yang terdeteksi. Ini konversi data terstruktur, bukan salinan visual halaman.';
             } else if (mode === 'preserve' && extension === '.pdf') {
                 hint.textContent = 'Teks PDF dan hasil OCR scan direkonstruksi menjadi paragraf, heading, dan tabel Word yang dapat diedit. Jika satu halaman gagal direkonstruksi, proses dihentikan—halaman tidak ditempel sebagai gambar. Grafik, header/footer, dan posisi kompleks belum seluruhnya direplikasi.';
+            } else if (mode === 'preserve' && extension === '.docx' && selectedFormat === 'pdf') {
+                hint.textContent = 'Dokumen Word dirender ke PDF oleh Microsoft Word lokal. Tata letak mengikuti hasil cetak Word, bukan ekstraksi teks ulang.';
+            } else if (mode === 'preserve' && ['.xlsx', '.xlsm'].includes(extension) && selectedFormat === 'pdf') {
+                hint.textContent = 'Worksheet yang terlihat dirender lokal menjadi PDF. Nilai dan format sel dasar dipertahankan; grafik, gambar, header/footer, dan pengaturan cetak kompleks dapat berbeda dari Excel.';
             } else if (mode === 'preserve' && visualSource) {
                 hint.textContent = 'File gambar sumber dipertahankan sebagai objek gambar asli. Teks di dalamnya tidak dikonversi menjadi teks Word pada mode ini.';
             } else if (mode === 'preserve') {
@@ -775,6 +962,14 @@
             const formData = new FormData();
             formData.append('file', currentFile);
             formData.append('targetFormat', 'txt');
+            const ocrMode = document.getElementById('extract-ocr-mode')?.value || 'fast';
+            formData.append('ocrMode', ocrMode);
+            document.querySelector('#progress-extract h3').textContent = ocrMode === 'accurate'
+                ? 'Menjalankan OCR teliti...'
+                : 'Menjalankan OCR cepat...';
+            document.querySelector('#progress-extract p').textContent = ocrMode === 'accurate'
+                ? 'Menguji hasil OCR tambahan dan memakai PaddleOCR bila pemeriksaan kualitas memerlukannya.'
+                : 'OCR cepat membaca gambar satu kali.';
 
             try {
                 const response = await docomniFetch('/api/extract', { method: 'POST', body: formData });
@@ -785,7 +980,13 @@
                     alert(data.error || 'Dokumen gagal diekstrak.');
                     return;
                 }
-                showResultWorkspace('Hasil Ekstraksi Dokumen', data.result, data.download, data.sourceInfo);
+                showResultWorkspace('Hasil Ekstraksi Dokumen', data.result, data.download, data.sourceInfo, {
+                    allowTextEdit: true,
+                    rawText: data.rawText || data.result,
+                    ocrReview: data.ocrReview,
+                    ocrMode: data.ocrMode,
+                    ocrModeUsed: data.sourceInfo?.ocrModeUsed
+                });
                 if (data.warnings && data.warnings.length) showToast(data.warnings[0]);
             } catch (err) {
                 console.error(err);
@@ -795,11 +996,436 @@
             }
         }
 
+        function normalizedReviewText(value) {
+            return String(value || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+        }
+
+        function getReviewPage() {
+            return ocrReviewState?.pages?.[ocrReviewState.pageIndex] || null;
+        }
+
+        function getReviewPdfModule() {
+            if (!pdfReviewModulePromise) {
+                pdfReviewModulePromise = import('/assets/pdfjs/pdf.min.mjs').then(module => {
+                    module.GlobalWorkerOptions.workerSrc = '/assets/pdfjs/pdf.worker.min.mjs';
+                    return module;
+                });
+            }
+            return pdfReviewModulePromise;
+        }
+
+        async function getReviewPageImage(pageInfo) {
+            if (!currentFile) return null;
+            if (currentFile.type.startsWith('image/')) {
+                const source = fileDataURL || URL.createObjectURL(currentFile);
+                return new Promise((resolve, reject) => {
+                    const image = new Image();
+                    image.onload = () => resolve(image);
+                    image.onerror = reject;
+                    image.src = source;
+                });
+            }
+            if (/\.pdf$/i.test(currentFile.name) || currentFile.type === 'application/pdf') {
+                const pdfjs = await getReviewPdfModule();
+                if (!pdfReviewDocument) {
+                    pdfReviewDocument = await pdfjs.getDocument({ data: new Uint8Array(await currentFile.arrayBuffer()) }).promise;
+                }
+                const pdfPage = await pdfReviewDocument.getPage(Number(pageInfo.pageNumber) || 1);
+                const viewport = pdfPage.getViewport({ scale: 1.5 });
+                const pageCanvas = document.createElement('canvas');
+                pageCanvas.width = Math.ceil(viewport.width);
+                pageCanvas.height = Math.ceil(viewport.height);
+                await pdfPage.render({ canvas: pageCanvas, canvasContext: pageCanvas.getContext('2d'), viewport }).promise;
+                return pageCanvas;
+            }
+            return null;
+        }
+
+        function getReviewDrawMetrics(image, pageInfo, canvas) {
+            const stage = document.getElementById('preview-source-stage');
+            const maxWidth = Math.max(160, stage.clientWidth - 32);
+            const maxHeight = Math.max(160, stage.clientHeight - 32);
+            const fit = Math.min(maxWidth / image.width, maxHeight / image.height);
+            const displayWidth = image.width * fit * ocrReviewState.zoom;
+            const displayHeight = image.height * fit * ocrReviewState.zoom;
+            const ratio = window.devicePixelRatio || 1;
+            canvas.width = Math.max(1, Math.round(displayWidth * ratio));
+            canvas.height = Math.max(1, Math.round(displayHeight * ratio));
+            canvas.style.width = Math.round(displayWidth) + 'px';
+            canvas.style.height = Math.round(displayHeight) + 'px';
+            const context = canvas.getContext('2d');
+            context.setTransform(ratio, 0, 0, ratio, 0, 0);
+            return { context, displayWidth, displayHeight, sourceWidth: image.width, sourceHeight: image.height };
+        }
+
+        function drawReviewPage(image, pageInfo) {
+            const canvas = document.getElementById('ocr-review-canvas');
+            ocrReviewState.currentImage = image;
+            const metrics = getReviewDrawMetrics(image, pageInfo, canvas);
+            metrics.context.clearRect(0, 0, metrics.displayWidth, metrics.displayHeight);
+            metrics.context.drawImage(image, 0, 0, metrics.displayWidth, metrics.displayHeight);
+            ocrReviewState.drawnRects = [];
+            const aligned = pageInfo.geometryAligned === true;
+            const words = Array.isArray(pageInfo.words) ? pageInfo.words : [];
+            if (aligned && Number(pageInfo.width) > 0 && Number(pageInfo.height) > 0) {
+                words.forEach((word, index) => {
+                    if (![word.left, word.top, word.width, word.height].every(value => Number.isFinite(Number(value)))) return;
+                    const x = Number(word.left) / Number(pageInfo.width) * metrics.displayWidth;
+                    const y = Number(word.top) / Number(pageInfo.height) * metrics.displayHeight;
+                    const width = Number(word.width) / Number(pageInfo.width) * metrics.displayWidth;
+                    const height = Number(word.height) / Number(pageInfo.height) * metrics.displayHeight;
+                    const selected = index === ocrReviewState.selectedWordIndex;
+                    const suspicious = Boolean(word.suspicion);
+                    metrics.context.fillStyle = selected ? 'rgba(129, 140, 248, 0.28)' : suspicious ? 'rgba(251, 191, 36, 0.22)' : 'rgba(56, 189, 248, 0.10)';
+                    metrics.context.strokeStyle = selected ? '#a5b4fc' : suspicious ? '#fbbf24' : '#38bdf8';
+                    metrics.context.lineWidth = selected ? 2.5 : 1.3;
+                    metrics.context.fillRect(x, y, width, height);
+                    metrics.context.strokeRect(x, y, width, height);
+                    ocrReviewState.drawnRects.push({ index, x, y, width, height });
+                });
+            }
+            canvas.classList.remove('hidden');
+            document.getElementById('preview-image-display').classList.add('hidden');
+            document.getElementById('preview-pdf-display').classList.add('hidden');
+            document.getElementById('preview-placeholder').classList.add('hidden');
+            ocrReviewState.lastMetrics = metrics;
+            document.getElementById('ocr-review-zoom-label').textContent = Math.round(ocrReviewState.zoom * 100) + '%';
+            const notice = document.getElementById('ocr-review-notice');
+            notice.classList.remove('hidden');
+            if (!aligned && pageInfo.geometryReason) notice.textContent = pageInfo.geometryReason + ' Teks tetap dapat diperiksa dan dikoreksi.';
+            else if (!words.length) notice.textContent = pageInfo.engine + ' — tidak ada bounding box OCR untuk halaman ini.';
+            else notice.textContent = 'Pilih kotak kata. Kuning menandai bukti review; biru menandai kotak OCR lain.';
+        }
+
+        async function renderReviewPage() {
+            if (!ocrReviewState) return;
+            const pageInfo = getReviewPage();
+            if (!pageInfo) return;
+            document.getElementById('ocr-review-page-label').textContent = 'Halaman ' + pageInfo.pageNumber + ' dari ' + ocrReviewState.pages.length;
+            try {
+                const image = await getReviewPageImage(pageInfo);
+                if (!image) throw new Error('Pratinjau halaman tidak tersedia.');
+                drawReviewPage(image, pageInfo);
+                if (ocrReviewState.selectedWordIndex >= 0 && pageInfo.words?.[ocrReviewState.selectedWordIndex]) {
+                    renderReviewWordDetails(ocrReviewState.selectedWordIndex);
+                } else if (pageInfo.words?.length) {
+                    selectReviewWord(0);
+                } else {
+                    document.getElementById('ocr-review-selection').textContent = 'Tidak ada kata OCR terpetakan pada halaman ini.';
+                    document.getElementById('ocr-review-confidence').textContent = '';
+                    document.getElementById('ocr-review-engine').textContent = pageInfo.engine || '';
+                }
+            } catch (error) {
+                const canvas = document.getElementById('ocr-review-canvas');
+                canvas.classList.add('hidden');
+                const notice = document.getElementById('ocr-review-notice');
+                notice.classList.remove('hidden');
+                notice.textContent = 'Pratinjau overlay tidak tersedia: ' + String(error.message || error);
+                if (currentFile && /\.pdf$/i.test(currentFile.name)) {
+                    document.getElementById('preview-pdf-display').classList.remove('hidden');
+                }
+            }
+        }
+
+        function initializeOcrReview(review, requestedMode, usedMode, rawText, preprocessing) {
+            const panel = document.getElementById('ocr-review-panel');
+            const controls = document.getElementById('ocr-review-controls');
+            const rawPanel = document.getElementById('raw-ocr-details');
+            const pages = Array.isArray(review?.pages) ? review.pages : [];
+            ocrReviewState = pages.length ? {
+                pages, pageIndex: 0, selectedWordIndex: -1, currentAlternative: null,
+                zoom: 1, rawText: String(rawText || review.rawText || ''), editable: true, drawnRects: [], corrections: []
+            } : null;
+            for (const page of ocrReviewState?.pages || []) {
+                for (const word of page.words || []) {
+                    word.rawText ??= word.text;
+                    word.rawLineText ??= word.lineText;
+                }
+            }
+            panel.classList.toggle('hidden', !ocrReviewState);
+            controls.classList.toggle('hidden', !ocrReviewState);
+            rawPanel.classList.toggle('hidden', !ocrReviewState);
+            if (!ocrReviewState) {
+                document.getElementById('ocr-review-canvas').classList.add('hidden');
+                document.getElementById('ocr-review-notice').classList.add('hidden');
+                return;
+            }
+            document.getElementById('raw-ocr-text').value = ocrReviewState.rawText;
+            const modeLabel = usedMode === 'native' ? 'Parser dokumen' : (requestedMode === 'accurate' ? 'Lebih teliti' : 'Cepat');
+            const engines = [...new Set(pages.map(page => page.engine).filter(Boolean))].join(', ');
+            const paddleStatus = preprocessing?.paddle?.status;
+            document.getElementById('ocr-review-mode-status').textContent = 'Mode digunakan: ' + modeLabel + (engines ? ' · ' + engines : '') + (paddleStatus ? ' · PaddleOCR: ' + paddleStatus : '');
+            if (!reviewResizeBound) {
+                window.addEventListener('resize', () => { if (ocrReviewState) renderReviewPage(); });
+                reviewResizeBound = true;
+            }
+            const textarea = document.getElementById('result-text-output');
+            textarea.onmouseup = selectReviewWordFromText;
+            textarea.onkeyup = selectReviewWordFromText;
+            const canvas = document.getElementById('ocr-review-canvas');
+            canvas.onclick = event => {
+                if (!ocrReviewState) return;
+                const x = event.offsetX;
+                const y = event.offsetY;
+                const hit = [...ocrReviewState.drawnRects].reverse().find(rect =>
+                    x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height);
+                if (hit) selectReviewWord(hit.index);
+            };
+            renderReviewPage();
+        }
+
+        function changeReviewPage(delta) {
+            if (!ocrReviewState) return;
+            ocrReviewState.pageIndex = Math.max(0, Math.min(ocrReviewState.pages.length - 1, ocrReviewState.pageIndex + delta));
+            ocrReviewState.selectedWordIndex = -1;
+            renderReviewPage();
+        }
+
+        function changeReviewZoom(delta) {
+            if (!ocrReviewState) return;
+            ocrReviewState.zoom = Math.max(1, Math.min(3.5, ocrReviewState.zoom + delta * 0.25));
+            renderReviewPage();
+        }
+
+        function findReviewTextRange(word) {
+            const text = document.getElementById('result-text-output').value;
+            let start = -1;
+            if (Number.isInteger(word.lineIndex)) {
+                const lines = text.split('\n');
+                const sourceLine = normalizedReviewText(word.correctedLineText || word.lineText || '');
+                const hintedLine = lines[word.lineIndex];
+                if (hintedLine && sourceLine && normalizedReviewText(hintedLine) === sourceLine) {
+                    start = lines.slice(0, word.lineIndex).reduce((sum, line) => sum + line.length + 1, 0);
+                }
+            }
+            if (start < 0 && (word.correctedLineText || word.lineText)) {
+                const normalizedLine = normalizedReviewText(word.correctedLineText || word.lineText);
+                const lines = text.split('\n');
+                let offset = 0;
+                for (const line of lines) {
+                    if (normalizedReviewText(line) === normalizedLine) { start = offset; break; }
+                    offset += line.length + 1;
+                }
+            }
+            if (start < 0 && (word.correctedLineText || word.lineText)) return null;
+            if (start < 0) start = 0;
+            const lowerText = text.toLocaleLowerCase();
+            const needle = String(word.correctedText || word.text || '').toLocaleLowerCase();
+            let index = lowerText.indexOf(needle, start);
+            if (index < 0) index = lowerText.indexOf(needle);
+            return index >= 0 ? { start: index, end: index + needle.length } : null;
+        }
+
+        function findReviewAlternative(word) {
+            const page = getReviewPage();
+            const alternatives = Array.isArray(page?.alternatives) ? page.alternatives : [];
+            const cx = Number(word.left) + Number(word.width) / 2;
+            const cy = Number(word.top) + Number(word.height) / 2;
+            let best = null;
+            for (const candidate of alternatives) {
+                if (![candidate.left, candidate.top, candidate.width, candidate.height].every(value => Number.isFinite(Number(value)))) continue;
+                const containsCenter = cx >= candidate.left && cx <= candidate.left + candidate.width &&
+                    cy >= candidate.top && cy <= candidate.top + candidate.height;
+                const verticalDistance = Math.abs(cy - (Number(candidate.top) + Number(candidate.height) / 2));
+                const score = containsCenter ? 100000 - verticalDistance : -verticalDistance;
+                if (!best || score > best.score) best = { candidate, score };
+            }
+            if (!best || best.score < 0) return null;
+            if (normalizedReviewText(best.candidate.text) === normalizedReviewText(word.correctedLineText || word.lineText || word.text)) return null;
+            return best.candidate;
+        }
+
+        function renderReviewWordDetails(index) {
+            if (!ocrReviewState) return;
+            const page = getReviewPage();
+            const word = page?.words?.[index];
+            if (!word) return;
+            ocrReviewState.selectedWordIndex = index;
+            ocrReviewState.currentAlternative = findReviewAlternative(word);
+            const range = findReviewTextRange(word);
+            if (range) {
+                const textarea = document.getElementById('result-text-output');
+                textarea.focus();
+                textarea.setSelectionRange(range.start, range.end);
+            }
+            const rawWordText = word.kind === 'line'
+                ? (word.rawLineText || word.lineText || word.rawText || word.text)
+                : (word.rawText ?? word.text);
+            const reviewedText = word.correctedText;
+            document.getElementById('ocr-review-selection').textContent =
+                (word.kind === 'line' ? 'Baris OCR mentah: ' : 'OCR mentah: ') + rawWordText +
+                (reviewedText && reviewedText !== rawWordText ? ' · Teks terverifikasi: ' + reviewedText : '');
+            document.getElementById('ocr-review-confidence').textContent = Number.isFinite(Number(word.confidence))
+                ? 'Confidence ' + Number(word.confidence).toFixed(1) + '%' : 'Confidence tidak tersedia';
+            document.getElementById('ocr-review-engine').textContent = word.engine || page.engine || '';
+            const reason = document.getElementById('ocr-review-reason');
+            reason.classList.toggle('hidden', !word.suspicion);
+            reason.textContent = word.suspicion || '';
+            const mark = document.getElementById('ocr-mark-verified');
+            mark.textContent = word.verified ? 'Terverifikasi' : 'Tandai terverifikasi';
+            mark.classList.toggle('border-emerald-500', Boolean(word.verified));
+            mark.classList.toggle('text-emerald-300', Boolean(word.verified));
+            document.getElementById('ocr-manual-word-correction').value = word.correctedText || word.text;
+            const area = document.getElementById('ocr-candidate-area');
+            const description = document.getElementById('ocr-candidate-description');
+            const useButton = document.getElementById('ocr-use-alternative');
+            area.classList.toggle('hidden', !ocrReviewState.currentAlternative);
+            useButton.classList.add('hidden');
+            if (ocrReviewState.currentAlternative) {
+                const candidate = ocrReviewState.currentAlternative;
+                description.textContent = 'Kandidat baris dari ' + candidate.engine + ': “' + candidate.text + '”' +
+                    (Number.isFinite(Number(candidate.confidence)) ? ' · ' + Number(candidate.confidence).toFixed(1) + '%' : '');
+                const lines = document.getElementById('result-text-output').value.split('\n');
+                const hinted = lines[word.lineIndex];
+                const canReplace = hinted && normalizedReviewText(hinted) === normalizedReviewText(word.correctedLineText || word.lineText || '');
+                useButton.classList.toggle('hidden', !canReplace);
+            } else {
+                description.textContent = 'Tidak ada kandidat alternatif yang tersedia untuk kata ini.';
+            }
+            drawCurrentReviewOverlay();
+        }
+
+        function drawCurrentReviewOverlay() {
+            if (!ocrReviewState?.currentImage) return;
+            drawReviewPage(ocrReviewState.currentImage, getReviewPage());
+        }
+
+        function selectReviewWord(index) {
+            renderReviewWordDetails(index);
+        }
+
+        function selectReviewWordFromText() {
+            if (!ocrReviewState) return;
+            const textarea = document.getElementById('result-text-output');
+            const position = textarea.selectionStart;
+            const page = getReviewPage();
+            const index = (page?.words || []).findIndex(word => {
+                const range = findReviewTextRange(word);
+                return range && position >= range.start && position <= range.end;
+            });
+            if (index >= 0) renderReviewWordDetails(index);
+        }
+
+        function nextFlaggedReviewWord() {
+            if (!ocrReviewState) return;
+            for (let step = 1; step <= ocrReviewState.pages.length; step++) {
+                const pageIndex = (ocrReviewState.pageIndex + step) % ocrReviewState.pages.length;
+                const flaggedIndex = (ocrReviewState.pages[pageIndex].words || []).findIndex(word => word.suspicion && !word.verified);
+                if (flaggedIndex >= 0) {
+                    ocrReviewState.pageIndex = pageIndex;
+                    ocrReviewState.selectedWordIndex = flaggedIndex;
+                    renderReviewPage();
+                    return;
+                }
+            }
+            showToast('Tidak ada kata meragukan lain yang belum diverifikasi.');
+        }
+
+        function selectNextFlaggedReviewWord() {
+            nextFlaggedReviewWord();
+        }
+
+        function updateCorrectedExtraction() {
+            if (!ocrReviewState) return;
+            const text = document.getElementById('result-text-output').value;
+            const rawText = ocrReviewState.rawText;
+            if (activeHistoryEntry?.activity === 'Hasil Ekstraksi Dokumen') {
+                activeHistoryEntry.content = text;
+            }
+            const rawArea = document.getElementById('raw-ocr-text');
+            if (rawArea.value !== rawText) rawArea.value = rawText;
+        }
+
+        function applyManualWordCorrection() {
+            if (!ocrReviewState) return;
+            const word = getReviewPage()?.words?.[ocrReviewState.selectedWordIndex];
+            const correction = document.getElementById('ocr-manual-word-correction').value.trim();
+            const range = word && findReviewTextRange(word);
+            if (!word || !range || !correction) {
+                showToast('Pilih kata yang memiliki kecocokan teks sebelum menerapkan koreksi.');
+                return;
+            }
+            const textarea = document.getElementById('result-text-output');
+            textarea.value = textarea.value.slice(0, range.start) + correction + textarea.value.slice(range.end);
+            const lines = textarea.value.split('\n');
+            const correctedLine = lines[word.lineIndex];
+            if (correctedLine != null) {
+                for (const item of getReviewPage().words) {
+                    if (item.lineIndex === word.lineIndex) item.correctedLineText = correctedLine;
+                }
+            }
+            word.correctedText = correction;
+            word.verified = true;
+            ocrReviewState.corrections.push({
+                pageNumber: getReviewPage().pageNumber,
+                lineIndex: word.lineIndex,
+                rawText: word.rawText ?? word.text,
+                correctedText: correction,
+                method: 'manual',
+                verified: true
+            });
+            updateCorrectedExtraction();
+            renderReviewWordDetails(ocrReviewState.selectedWordIndex);
+        }
+
+        function applyReviewAlternative() {
+            if (!ocrReviewState?.currentAlternative) return;
+            const page = getReviewPage();
+            const word = page?.words?.[ocrReviewState.selectedWordIndex];
+            if (!word) return;
+            const textarea = document.getElementById('result-text-output');
+            const lines = textarea.value.split('\n');
+            const lineIndex = word.lineIndex;
+            if (!lines[lineIndex] || normalizedReviewText(lines[lineIndex]) !== normalizedReviewText(word.correctedLineText || word.lineText || '')) {
+                showToast('Baris hasil tidak cocok persis dengan baris sumber; edit hasil secara manual.');
+                return;
+            }
+            const sourceLineWords = page.words.filter(item => item.lineIndex === lineIndex);
+            const rawLineText = word.rawLineText || word.lineText || sourceLineWords.map(item => item.rawText ?? item.text).join(' ');
+            const originalCandidate = {
+                lineIndex, text: rawLineText,
+                confidence: word.confidence, left: word.left, top: word.top,
+                width: word.width, height: word.height, engine: word.engine || page.engine
+            };
+            page.alternatives.push(originalCandidate);
+            const correctedLine = ocrReviewState.currentAlternative.text;
+            for (const item of sourceLineWords) {
+                item.correctedLineText = correctedLine;
+                item.verified = true;
+            }
+            word.correctedText = correctedLine;
+            word.kind = 'line';
+            const candidate = { ...ocrReviewState.currentAlternative, lineIndex, lineText: correctedLine, kind: 'line', verified: true };
+            ocrReviewState.corrections.push({
+                pageNumber: page.pageNumber,
+                lineIndex,
+                rawText: rawLineText,
+                correctedText: correctedLine,
+                method: 'alternate-engine',
+                engine: candidate.engine,
+                verified: true
+            });
+            lines[lineIndex] = candidate.text;
+            textarea.value = lines.join('\n');
+            updateCorrectedExtraction();
+            renderReviewWordDetails(ocrReviewState.selectedWordIndex);
+        }
+
+        function toggleReviewWordVerified() {
+            if (!ocrReviewState) return;
+            const word = getReviewPage()?.words?.[ocrReviewState.selectedWordIndex];
+            if (!word) return;
+            word.verified = !word.verified;
+            renderReviewWordDetails(ocrReviewState.selectedWordIndex);
+        }
+
         function showResultWorkspace(title, content, download, sourceInfo, options = {}) {
             currentDownload = download || null;
             document.getElementById('result-panel-title').textContent = title;
             const textarea = document.getElementById('result-text-output');
             textarea.value = content || '';
+            textarea.readOnly = options.allowTextEdit !== true;
+            textarea.oninput = updateCorrectedExtraction;
             const fileReadyPanel = document.getElementById('result-file-ready');
             const copyButton = document.getElementById('copy-result-button');
             const fileReady = options.contentDisplay === 'none' && Boolean(currentDownload);
@@ -908,7 +1534,8 @@
             if (downloadLabel) downloadLabel.textContent = currentDownload ? 'Unduh Berkas (.' + currentDownload.filename.split('.').pop() + ')' : 'Unduh tidak tersedia';
 
             switchTab('result-workspace');
-            historyList.unshift({
+            initializeOcrReview(options.ocrReview, options.ocrMode, options.ocrModeUsed, options.rawText, sourceInfo?.preprocessing);
+            activeHistoryEntry = options.historyEntry || {
                 name: sourceName,
                 activity: title,
                 time: new Date().toLocaleTimeString(),
@@ -916,8 +1543,14 @@
                 dataURL: fileDataURL,
                 download: currentDownload,
                 sourceInfo: sourceInfo || null,
-                contentDisplay: options.contentDisplay || 'text'
-            });
+                contentDisplay: options.contentDisplay || 'text',
+                allowTextEdit: options.allowTextEdit === true,
+                rawText: options.rawText ?? options.ocrReview?.rawText ?? null,
+                ocrReview: options.ocrReview || null,
+                ocrMode: options.ocrMode || null,
+                ocrModeUsed: options.ocrModeUsed || null
+            };
+            if (!options.historyEntry) historyList.unshift(activeHistoryEntry);
             renderHistoryTable();
         }
 
@@ -937,14 +1570,19 @@
         }
 
         function downloadResultFile() {
-            if (!currentDownload || !currentDownload.dataBase64) {
+            if (!currentDownload || (!currentDownload.dataBase64 && !ocrReviewState?.editable)) {
                 alert('Berkas hasil belum tersedia. Jalankan proses ekstraksi terlebih dahulu.');
                 return;
             }
-            const binary = atob(currentDownload.dataBase64);
-            const bytes = new Uint8Array(binary.length);
-            for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
-            const blob = new Blob([bytes], { type: currentDownload.mimeType || 'application/octet-stream' });
+            let blob;
+            if (ocrReviewState?.editable) {
+                blob = new Blob([document.getElementById('result-text-output').value], { type: 'text/plain;charset=utf-8' });
+            } else {
+                const binary = atob(currentDownload.dataBase64);
+                const bytes = new Uint8Array(binary.length);
+                for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+                blob = new Blob([bytes], { type: currentDownload.mimeType || 'application/octet-stream' });
+            }
             const url = URL.createObjectURL(blob);
             const anchor = document.createElement('a');
             anchor.href = url;
@@ -966,12 +1604,12 @@
             const outputMode = document.querySelector('input[name="data-output-mode"]:checked')?.value || 'receipt-summary';
             formData.append('outputMode', outputMode);
             formData.append('ocrMode', ocrMode);
-            document.querySelector('#progress-data h3').textContent = ocrMode === 'fast' ? 'Menjalankan Tesseract Fast...' : ocrMode === 'deep' ? 'Menjalankan OCR mendalam...' : 'Mendeteksi sumber dan memilih metode OCR...';
+            document.querySelector('#progress-data h3').textContent = ocrMode === 'fast' ? 'Menjalankan OCR cepat...' : ocrMode === 'deep' ? 'Menjalankan OCR mendalam...' : 'Mendeteksi dokumen dan memilih cara membaca...';
             document.querySelector('#progress-data p').textContent = ocrMode === 'fast'
-                ? 'Tesseract membaca gambar satu kali untuk pratinjau cepat.'
+                ? 'OCR cepat membaca gambar satu kali sebagai pratinjau.'
                 : ocrMode === 'deep'
                     ? 'Menjalankan beberapa kandidat OCR, PaddleOCR, pembacaan ulang baris item, pemetaan kolom, dan validasi angka.'
-                    : 'Screenshot yang terdeteksi akan memakai Tesseract Fast. Foto, scan, dan sumber yang tidak pasti memakai Deep OCR.';
+                    : 'Tangkapan layar yang terdeteksi memakai OCR cepat. Foto, hasil pindai, dan dokumen yang belum dikenali memakai OCR mendalam.';
 
             try {
                 const response = await docomniFetch('/api/extract-data/batch', { method: 'POST', body: formData });
@@ -986,7 +1624,6 @@
                 selectedDataTableIndex = 0;
                 document.getElementById('data-result-panel').classList.remove('hidden');
                 renderStructuredData();
-                showToast('Batch selesai: ' + (data.sourceInfo?.processedFileCount || currentDataFiles.length) + ' dokumen berhasil diproses. Periksa hasil sebelum ekspor.');
             } catch (error) {
                 console.error(error);
                 document.getElementById('progress-data').classList.add('hidden');
@@ -1020,6 +1657,15 @@
                 return;
             }
             panel.classList.remove('hidden');
+            const reviewStatus = document.getElementById('receipt-analysis-review-status');
+            const reconstructionStatus = analysis.reconstruction?.status || 'inferred';
+            reviewStatus.textContent = reconstructionStatus === 'approved-by-user'
+                ? 'Perkiraan diterima'
+                : reconstructionStatus === 'rejected-by-user' ? 'Perkiraan ditolak' : 'Perlu verifikasi';
+            reviewStatus.classList.remove('border-amber-500/30', 'text-amber-300', 'border-emerald-500/30', 'text-emerald-300', 'border-rose-500/30', 'text-rose-300');
+            if (reconstructionStatus === 'approved-by-user') reviewStatus.classList.add('border-emerald-500/30', 'text-emerald-300');
+            else if (reconstructionStatus === 'rejected-by-user') reviewStatus.classList.add('border-rose-500/30', 'text-rose-300');
+            else reviewStatus.classList.add('border-amber-500/30', 'text-amber-300');
             const statusLabel = status => ({
                 observed: 'Terbaca OCR',
                 candidate: 'Kandidat OCR',
@@ -1055,11 +1701,12 @@
                 badge.className = field.status === 'observed'
                     ? 'text-[10px] rounded-full px-2 py-1 bg-slate-800 text-slate-300'
                     : 'text-[10px] rounded-full px-2 py-1 bg-amber-500/10 text-amber-300 border border-amber-500/20';
-                badge.textContent = statusLabel(field.status) +
+                const fieldStatus = field.origin === 'arithmetic-analysis' ? reconstructionStatus : field.status;
+                badge.textContent = statusLabel(fieldStatus) +
                     (field.confidenceLevel === 'high' ? ' · konsisten' : '') +
                     (field.analysisConfidence == null ? '' : ' · ' + Math.round(field.analysisConfidence * 100) + '%');
                 right.appendChild(badge);
-                if (field.status === 'inferred') {
+                if (field.status === 'inferred' && fieldStatus === 'inferred') {
                     const accept = document.createElement('button');
                     accept.type = 'button';
                     accept.className = 'text-[10px] px-2 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 border border-emerald-500/30';
@@ -1109,7 +1756,7 @@
             const source = currentDataExtraction.sourceInfo || {};
             const preprocessing = source.preprocessing;
             const classification = source.documentClassification || null;
-            const classificationLabel = classification ? ' Â· tipe: ' + classification.label + ' (' + classification.strength + ')' : '';
+            const classificationLabel = classification ? ' · tipe: ' + classification.label + ' (' + classification.strength + ')' : '';
             const preprocessingLabel = preprocessing
                 ? ' · mesin: ' + (preprocessing.engineUsed || 'Tesseract') +
                   ' · PaddleOCR: ' + (preprocessing.paddle?.status || 'tidak dijalankan') +
@@ -1386,7 +2033,15 @@
             const item = historyList[idx];
             currentFile = { name: item.name, type: '' };
             fileDataURL = item.dataURL;
-            showResultWorkspace(item.activity, item.content, item.download, item.sourceInfo, { contentDisplay: item.contentDisplay || 'text' });
+            showResultWorkspace(item.activity, item.content, item.download, item.sourceInfo, {
+                contentDisplay: item.contentDisplay || 'text',
+                allowTextEdit: item.allowTextEdit === true,
+                rawText: item.rawText,
+                ocrReview: item.ocrReview,
+                ocrMode: item.ocrMode,
+                ocrModeUsed: item.ocrModeUsed,
+                historyEntry: item
+            });
         }
     </script>
 </body>

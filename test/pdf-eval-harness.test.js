@@ -5,7 +5,7 @@ const path = require('node:path');
 const AdmZip = require('adm-zip');
 const { generateEvalFixtures, FIXTURE_DIR } = require('../scripts/generate-eval-fixtures');
 const { readDocxStructure } = require('../scripts/eval-convert');
-const { extractPdfTextGeometry, renderPdfPages } = require('../pdf-render-engine');
+const { extractPdfTextGeometry, renderPdfPages, normalizePdfViewBox } = require('../pdf-render-engine');
 const { createLayoutPreservingFile } = require('../layout-converter');
 const {
   geometryRowsToRegions,
@@ -15,6 +15,26 @@ const {
   mergeParagraphLines,
   blocksToDocx
 } = require('../layout-rebuild-engine');
+
+test('PDF page view boxes are normalized without negative dimensions', () => {
+  assert.deepEqual(
+    normalizePdfViewBox([595.28, 841.89, 0, 0], 1),
+    [0, 0, 595.28, 841.89]
+  );
+  assert.deepEqual(
+    normalizePdfViewBox([-18, -12, 577, 830], 1),
+    [-18, -12, 577, 830],
+    'negative page origins are valid when the rectangle extent remains positive'
+  );
+  assert.throws(
+    () => normalizePdfViewBox([10, 10, 10, 800], 2),
+    /lebar atau tinggi kotak halaman nol.*halaman 2/i
+  );
+  assert.throws(
+    () => normalizePdfViewBox([0, 0, Number.NaN, 800], 3),
+    /koordinat kotak halaman.*halaman 3/i
+  );
+});
 
 const fixtureNames = [
   'single-column.pdf',
@@ -38,6 +58,33 @@ test('PDF evaluation fixture generator creates valid synthetic files', async () 
     const geometry = await extractPdfTextGeometry(buffer);
     assert.equal(geometry.pageCount, 1, name + ' must contain exactly one page');
   }
+});
+
+test('PDF with reversed MediaBox corners converts to editable DOCX with positive page dimensions', async () => {
+  await generateEvalFixtures();
+  const source = await fs.readFile(path.join(FIXTURE_DIR, 'single-column.pdf'));
+  const sourceText = source.toString('latin1');
+  const marker = '/MediaBox ';
+  const mediaBoxStart = sourceText.indexOf(marker);
+  const mediaBoxEnd = sourceText.indexOf(']', mediaBoxStart);
+  assert.ok(mediaBoxStart >= 0 && mediaBoxEnd > mediaBoxStart, 'generated PDF must expose its MediaBox');
+  const mediaBoxToken = sourceText.slice(mediaBoxStart, mediaBoxEnd + 1);
+  const coordinates = sourceText.slice(mediaBoxStart + marker.length + 1, mediaBoxEnd).trim().split(' ');
+  assert.equal(coordinates.length, 4);
+  const reversedBox = '[' + [coordinates[2], coordinates[3], coordinates[0], coordinates[1]].join(' ') + ']';
+  const replacement = marker + reversedBox;
+  assert.equal(replacement.length, mediaBoxToken.length, 'the test mutation must not change PDF byte offsets');
+  const reversedPdf = Buffer.from(sourceText.replace(mediaBoxToken, replacement), 'latin1');
+  const geometry = await extractPdfTextGeometry(reversedPdf);
+  const page = geometry.pages[0];
+  assert.ok(page.widthPoints > 0 && page.heightPoints > 0);
+  assert.ok(page.rows.flatMap(row => row.items).some(item => item.text.includes('FIELD OPERATIONS REPORT')));
+  const output = await createLayoutPreservingFile('docx', reversedPdf, 'reversed-media-box.pdf');
+  assert.equal(output.editableText, true);
+  assert.equal(output.pageCount, 1);
+  const xml = new AdmZip(Buffer.from(output.dataBase64, 'base64'))
+    .getEntry('word/document.xml').getData().toString('utf8');
+  assert.match(xml, /FIELD OPERATIONS REPORT/);
 });
 
 test('PDF.js viewport transform accounts for page rotation and returns the rotated page size', async () => {

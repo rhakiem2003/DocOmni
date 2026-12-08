@@ -1,7 +1,7 @@
 const { createWorker } = require('tesseract.js');
 const { preprocessImage, cropAndScaleImages } = require('./image-preprocessing-engine');
 const { recognizeWithPaddle, paddleStatus } = require('./paddle-ocr-engine');
-const { auditOcrText } = require('./ocr-language-audit');
+const { auditOcrText, scoreOcrWordPlausibility } = require('./ocr-language-audit');
 const { analyzeReceipt } = require('./receipt-understanding');
 
 let tesseractWorkerPromise = null;
@@ -143,8 +143,12 @@ function scoreRecognition(data) {
   if (useful < 4) return 0;
   const usefulRatio = useful / Math.max(1, text.length);
   const lineCount = text.split('\n').filter(line => line.trim()).length;
+  const wordQuality = scoreOcrWordPlausibility(text, words);
+  const lexicalAdjustment = wordQuality.wordCount >= 3
+    ? Math.max(-24, Math.min(8, (wordQuality.qualityScore - 0.72) * 45))
+    : 0;
   return (Number(data.confidence) || 0) * 0.62 + wordConfidence * 0.22 +
-    Math.min(8, useful / 18) + Math.min(3, lineCount * 0.25) + Math.min(3, usefulRatio * 4);
+    Math.min(8, useful / 18) + Math.min(3, lineCount * 0.25) + Math.min(3, usefulRatio * 4) + lexicalAdjustment;
 }
 
 function shouldRetryRecognition(first, receiptMode = false, receiptScore = null, context = {}) {
@@ -163,8 +167,10 @@ function shouldRetryRecognition(first, receiptMode = false, receiptScore = null,
     text.length < 240 && confidence < 78;
   const weakPhotoTranscript = context.fastPhotoMode === true &&
     context.isJpegPhoto === true && confidence < 65 && text.length < 500;
+  const wordQuality = scoreOcrWordPlausibility(text, first.result?.data?.words || first.words || []);
+  const weakWordCandidate = wordQuality.retryNeeded;
   return nearEmpty || shortAndUncertain || lowConfidence || incompleteReceipt ||
-    sparseSquarePhoto || weakPhotoTranscript;
+    sparseSquarePhoto || weakPhotoTranscript || weakWordCandidate;
 }
 
 function selectFallbackPageSegmentation(buffer, first) {
@@ -183,6 +189,12 @@ function shouldPreferCoverageFallback(first, fallback) {
   if (!first || !fallback || !normalizeOcrText(fallback.text)) return false;
   const firstText = normalizeOcrText(first?.text);
   const fallbackText = normalizeOcrText(fallback.text);
+  const firstQuality = scoreOcrWordPlausibility(firstText, first?.result?.data?.words || first?.words || []);
+  const fallbackQuality = scoreOcrWordPlausibility(fallbackText, fallback?.result?.data?.words || fallback?.words || []);
+  // A longer transcript is not a better result when it adds random-looking tokens.
+  // If the fallback itself remains a gibberish candidate, keep the original and flag it.
+  if (fallbackQuality.retryNeeded || (fallbackQuality.wordCount >= 4 && fallbackQuality.qualityScore < 0.60)) return false;
+  if (fallbackQuality.qualityScore < firstQuality.qualityScore - 0.08) return false;
   if (firstText.length < 8) return true;
   return fallbackText.length >= Math.max(120, firstText.length * 1.6) &&
     Number(fallback.confidence) >= Number(first.confidence) - 10;
@@ -206,11 +218,12 @@ function shouldRunPaddle(options = {}) {
   const receipt = isReceiptLike(text);
   const structure = options.receiptScore || (receipt ? receiptStructureScore(text, confidence) : null);
   const arithmetic = options.arithmeticCheck || (receipt ? analyzeReceipt(text).arithmeticCheck : null);
+  const wordQuality = scoreOcrWordPlausibility(text, options.words || []);
 
   if (options.speedMode === true) {
-    return confidence < 72 || (receipt && (structure?.itemLines || 0) < 2);
+    return wordQuality.retryNeeded || confidence < 72 || (receipt && (structure?.itemLines || 0) < 2);
   }
-  if (confidence < 82) return true;
+  if (wordQuality.retryNeeded || confidence < 82) return true;
   if (!receipt && text.length < 160) return true;
   if (!receipt) return confidence < 90 || text.length < 500;
 
@@ -222,6 +235,83 @@ function shouldRunPaddle(options = {}) {
     arithmetic.taxValueOrigin !== 'arithmetic-analysis';
   const cleanText = !(structure?.noiseLines || structure?.foreignScriptNoiseLines);
   return (structure?.itemLines || 0) < 3 || !allPaymentLabels || !observedArithmetic || !cleanText;
+}
+function parseTsvReview(tsv) {
+  const grouped = new Map();
+  for (const line of String(tsv || '').split(/\r?\n/).slice(1)) {
+    const parts = line.split('\t');
+    if (parts.length < 12 || Number(parts[0]) !== 5 || !String(parts[11] || '').trim()) continue;
+    const left = Number(parts[6]);
+    const top = Number(parts[7]);
+    const width = Number(parts[8]);
+    const height = Number(parts[9]);
+    if (![left, top, width, height].every(Number.isFinite) || width <= 0 || height <= 0) continue;
+    const key = [parts[1], parts[2], parts[3], parts[4]].join(':');
+    let row = grouped.get(key);
+    if (!row) grouped.set(key, row = { words: [] });
+    const confidenceValue = Number(parts[10]);
+    row.words.push({
+      text: String(parts[11]).trim(), left, top, width, height,
+      confidence: Number.isFinite(confidenceValue) && confidenceValue >= 0 ? confidenceValue : null,
+      kind: 'word'
+    });
+  }
+  const rows = [...grouped.values()].filter(row => row.words.length)
+    .sort((a, b) => Math.min(...a.words.map(word => word.top)) - Math.min(...b.words.map(word => word.top)) ||
+      Math.min(...a.words.map(word => word.left)) - Math.min(...b.words.map(word => word.left)));
+  const words = [];
+  const lines = rows.map((row, lineIndex) => {
+    row.words.sort((a, b) => a.left - b.left);
+    for (const word of row.words) {
+      word.lineIndex = lineIndex;
+      word.lineText = row.words.map(item => item.text).join(' ');
+      word.engine = 'Tesseract';
+      words.push(word);
+    }
+    const left = Math.min(...row.words.map(word => word.left));
+    const top = Math.min(...row.words.map(word => word.top));
+    const right = Math.max(...row.words.map(word => word.left + word.width));
+    const bottom = Math.max(...row.words.map(word => word.top + word.height));
+    const scores = row.words.map(word => word.confidence).filter(Number.isFinite);
+    return {
+      lineIndex,
+      text: row.words.map(word => word.text).join(' '),
+      confidence: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null,
+      left, top, width: right - left, height: bottom - top,
+      engine: 'Tesseract'
+    };
+  });
+  return { words, lines };
+}
+
+function mapReviewWordsToSource(words, variantToSource, sourceWidth, sourceHeight) {
+  if (!Array.isArray(variantToSource) || variantToSource.length !== 3 ||
+      variantToSource.some(row => !Array.isArray(row) || row.length !== 3 || !row.every(Number.isFinite))) return null;
+  const mapPoint = (x, y) => {
+    const denominator = variantToSource[2][0] * x + variantToSource[2][1] * y + variantToSource[2][2];
+    if (!Number.isFinite(denominator) || Math.abs(denominator) < 1e-8) return null;
+    const mappedX = (variantToSource[0][0] * x + variantToSource[0][1] * y + variantToSource[0][2]) / denominator;
+    const mappedY = (variantToSource[1][0] * x + variantToSource[1][1] * y + variantToSource[1][2]) / denominator;
+    return Number.isFinite(mappedX) && Number.isFinite(mappedY) ? [mappedX, mappedY] : null;
+  };
+  const mapped = words.map(word => {
+    const left = Number(word.left), top = Number(word.top);
+    const width = Number(word.width), height = Number(word.height);
+    if (![left, top, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return null;
+    const points = [
+      mapPoint(left, top), mapPoint(left + width, top),
+      mapPoint(left, top + height), mapPoint(left + width, top + height)
+    ];
+    if (points.some(point => !point)) return null;
+    const xs = points.map(point => point[0]), ys = points.map(point => point[1]);
+    const x1 = Math.max(0, Math.min(sourceWidth, Math.min(...xs)));
+    const y1 = Math.max(0, Math.min(sourceHeight, Math.min(...ys)));
+    const x2 = Math.max(0, Math.min(sourceWidth, Math.max(...xs)));
+    const y2 = Math.max(0, Math.min(sourceHeight, Math.max(...ys)));
+    if (x2 <= x1 || y2 <= y1) return null;
+    return { ...word, left: x1, top: y1, width: x2 - x1, height: y2 - y1 };
+  });
+  return mapped.every(Boolean) ? mapped : null;
 }
 function groupTsvWordLines(tsv) {
   const words = [];
@@ -449,18 +539,18 @@ async function recognizeImageInternal(buffer, options = {}) {
   if (!directFastPath) {
     try { prepared = await preprocessImage(buffer, { fastMode: speedMode }); }
     catch (error) { warnings.push('Preprocessing gambar gagal; OCR melanjutkan dengan gambar asli. ' + String(error.message || error).slice(0, 240)); }
-  } else if (speedMode && directDimensions?.format === 'jpeg') {
-    // Camera photos normally arrive as JPEG. Clean PNG screenshots stay on the
-    // zero-preprocessing path; JPEG photos receive color-layout inspection.
+  } else if (directDimensions?.format === 'jpeg') {
+    // JPEG photos receive local preprocessing in both modes. Clean PNG screenshots
+    // retain the zero-preprocessing fast path.
     const photoPreprocessingStartedAt = Date.now();
     try {
-      prepared = await preprocessImage(buffer, { fastMode: true, photoFastMode: true });
+      prepared = await preprocessImage(buffer, { fastMode: speedMode, photoFastMode: true });
       photoPreprocessingMs = Date.now() - photoPreprocessingStartedAt;
     } catch (error) {
       warnings.push('Analisis warna foto gagal; OCR memakai gambar asli. ' + String(error.message || error).slice(0, 180));
     }
   }
-  const candidates = [{ name: 'original', buffer }];
+  const candidates = [{ name: 'original', buffer, variantToSource: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }];
   if (prepared?.variants?.length) candidates.push(...prepared.variants);
   let photoUpscaleMs = 0;
   const narrowPortraitPhoto = directFastPath && speedMode &&
@@ -474,25 +564,39 @@ async function recognizeImageInternal(buffer, options = {}) {
         rectangle: { left: 0, top: 0, width: directDimensions.width, height: directDimensions.height },
         scale: 2
       }]);
-      if (scaled[0]) candidates.push({ name: 'photo-upscale-2x', buffer: scaled[0] });
+      if (scaled[0]) {
+        const scaledDimensions = getImageDimensions(scaled[0]);
+        candidates.push({
+          name: 'photo-upscale-2x', buffer: scaled[0],
+          variantToSource: scaledDimensions ? [
+            [directDimensions.width / scaledDimensions.width, 0, 0],
+            [0, directDimensions.height / scaledDimensions.height, 0],
+            [0, 0, 1]
+          ] : null
+        });
+      }
     } catch (error) {
       warnings.push('Upscale foto potret gagal; memakai gambar asli. ' + String(error.message || error).slice(0, 180));
     }
     photoUpscaleMs = Date.now() - upscaleStartedAt;
   }
   let fastCandidate = directFastPath
-    ? (candidates.find(item => item.name === 'photo-upscale-2x') || candidates[0])
+    ? (candidates.find(item => item.name === 'photo-upscale-2x') ||
+      (speedMode ? candidates[0] : candidates.find(item => item.name === 'clahe-denoised') ||
+        candidates.find(item => item.name === 'blur-sharpened') || candidates[0]))
     : (candidates.find(item => item.name === 'clahe-denoised') || candidates[0]);
   const deepCropCandidate = candidates.find(item => item.name === 'receipt-center-crop-clahe')
     || candidates.find(item => item.name === 'receipt-center-crop');
+  const blurCandidate = candidates.find(item => item.name === 'blur-sharpened');
+  const orientationCandidate = candidates.find(item => item.name === 'orientation-180');
   // Deep mode compares a full-frame view with a focused receipt crop when available.
   // Avoid spending time on near-duplicate threshold/crop variants that rarely add independent evidence.
   const activeCandidates = speedMode ? [fastCandidate]
     : deepCropCandidate
-      ? [candidates.find(item => item.name === 'original') || fastCandidate, fastCandidate, deepCropCandidate]
-        .filter((item, index, list) => list.findIndex(other => other.name === item.name) === index)
-      : [candidates.find(item => item.name === 'original') || fastCandidate, fastCandidate]
-        .filter((item, index, list) => list.findIndex(other => other.name === item.name) === index);
+      ? [candidates.find(item => item.name === 'original') || fastCandidate, fastCandidate, blurCandidate, deepCropCandidate]
+        .filter(Boolean).filter((item, index, list) => list.findIndex(other => other.name === item.name) === index)
+      : [candidates.find(item => item.name === 'original') || fastCandidate, fastCandidate, blurCandidate]
+        .filter(Boolean).filter((item, index, list) => list.findIndex(other => other.name === item.name) === index);
   stageTimings.preprocessingMs = directFastPath
     ? photoUpscaleMs + photoPreprocessingMs
     : Date.now() - preprocessingStartedAt;
@@ -501,10 +605,11 @@ async function recognizeImageInternal(buffer, options = {}) {
   stageTimings.workerInitMs = Date.now() - workerInitStartedAt;
   const diagnostics = [];
   const tested = [];
-  const recognitionOutputTypes = directFastPath ? { text: true } : { text: true, tsv: true };
+  const recognitionOutputTypes = directFastPath && options.includeReviewGeometry !== true ? { text: true } : { text: true, tsv: true };
   const evaluate = (candidate, result, psm, durationMs = null) => {
     const text = normalizeOcrText(result.data.text);
     const confidence = Number(result.data.confidence) || 0;
+    const wordQuality = scoreOcrWordPlausibility(text, result.data.words || []);
     const baseScore = scoreRecognition(result.data);
     const receiptScore = isReceiptLike(text) ? receiptStructureScore(text, confidence) : null;
     const arithmeticCheck = receiptScore ? analyzeReceipt(text).arithmeticCheck : null;
@@ -518,11 +623,14 @@ async function recognizeImageInternal(buffer, options = {}) {
         ? (arithmeticCheck.matches ? 14 : -18)
         : (hasFullPaymentLabels ? -10 : 0)
     );
-    const rawScore = receiptScore ? receiptScore.score + arithmeticAdjustment : baseScore;
+    const lexicalAdjustment = wordQuality.wordCount >= 3
+      ? Math.max(-24, Math.min(8, (wordQuality.qualityScore - 0.72) * 45))
+      : 0;
+    const rawScore = receiptScore ? receiptScore.score + arithmeticAdjustment + lexicalAdjustment : baseScore;
     const speedBonus = speedMode ? (candidate.name === 'clahe-denoised' ? 5 : candidate.name === 'adaptive-threshold' ? 3 : 0) : 0;
     const score = rawScore + speedBonus;
-    diagnostics.push({ variant: candidate.name, psm, confidence, score: Number(score.toFixed(2)), baseScore: Number(baseScore.toFixed(2)), speedBonus, characters: text.length, ...(Number.isFinite(durationMs) ? { durationMs } : {}), ...(receiptScore ? { receiptStructure: receiptScore, arithmeticCheck, arithmeticAdjustment } : {}) });
-    tested.push({ candidate, result, text, confidence, score, variant: candidate.name, pageSegmentation: psm });
+    diagnostics.push({ variant: candidate.name, psm, confidence, score: Number(score.toFixed(2)), baseScore: Number(baseScore.toFixed(2)), speedBonus, characters: text.length, wordQuality, ...(Number.isFinite(durationMs) ? { durationMs } : {}), ...(receiptScore ? { receiptStructure: receiptScore, arithmeticCheck, arithmeticAdjustment } : {}) });
+    tested.push({ candidate, result, text, confidence, score, wordQuality, variant: candidate.name, pageSegmentation: psm });
   };
   let best = null;
   let coverageFallbackSelected = false;
@@ -559,6 +667,13 @@ async function recognizeImageInternal(buffer, options = {}) {
       fastPhotoMode: directFastPath && speedMode
     });
     let refinementCandidate = null;
+    if (!options.suppressAutoRetry && !speedMode && needsRetry && orientationCandidate) {
+      const orientationStartedAt = Date.now();
+      const orientationResult = await worker.recognize(orientationCandidate.buffer, {
+        tessedit_pageseg_mode: '6', preserve_interword_spaces: '1'
+      }, recognitionOutputTypes);
+      evaluate(orientationCandidate, orientationResult, 6, Date.now() - orientationStartedAt);
+    }
     if (!options.suppressAutoRetry && !speedMode && (receiptMode || needsRetry || options.forcePsm4 === true)) {
       // One targeted PSM 4 retry replaces the former two-candidate PSM 4/3 matrix.
       const retryCandidate = receiptMode
@@ -575,6 +690,7 @@ async function recognizeImageInternal(buffer, options = {}) {
       }
     } else if (!options.suppressAutoRetry && speedMode && needsRetry) {
       let fallback = candidates.find(item => item.name === 'original' && item.name !== fastCandidate.name)
+        || candidates.find(item => item.name === 'blur-sharpened')
         || candidates.find(item => item.name === 'adaptive-threshold');
       if (!fallback && directFastPath) {
         const fallbackPreprocessStartedAt = Date.now();
@@ -596,6 +712,19 @@ async function recognizeImageInternal(buffer, options = {}) {
           tessedit_pageseg_mode: fallbackPsm, preserve_interword_spaces: '1'
         }, recognitionOutputTypes);
         evaluate(fallback, result, Number(fallbackPsm), Date.now() - recognitionStartedAt);
+        const fallbackResult = tested[tested.length - 1];
+        if (fallback.name === 'blur-sharpened' &&
+            (!fallbackResult || normalizeOcrText(fallbackResult.text).length < 8 || fallbackResult.wordQuality?.retryNeeded)) {
+          const contrastCandidate = candidates.find(item => item.name === 'clahe-denoised');
+          if (contrastCandidate && contrastCandidate.name !== fallback.name) {
+            fastCandidate = contrastCandidate;
+            const contrastStartedAt = Date.now();
+            const contrastResult = await worker.recognize(contrastCandidate.buffer, {
+              tessedit_pageseg_mode: fallbackPsm, preserve_interword_spaces: '1'
+            }, recognitionOutputTypes);
+            evaluate(contrastCandidate, contrastResult, Number(fallbackPsm), Date.now() - contrastStartedAt);
+          }
+        }
       }
     }
     stageTimings.tesseractMs = Date.now() - tesseractStartedAt;
@@ -662,6 +791,7 @@ async function recognizeImageInternal(buffer, options = {}) {
   const paddleGateArithmetic = paddleGateReceiptScore ? analyzeReceipt(best.text).arithmeticCheck : null;
   const paddleGateDecision = shouldRunPaddle({
     enabled: true, speedMode, confidence: best.confidence, text: best.text,
+    words: best.result?.data?.words || [],
     receiptScore: paddleGateReceiptScore, arithmeticCheck: paddleGateArithmetic
   });
   const runPaddle = process.env.DOCOMNI_PADDLE_ENABLED !== '0' && allowPaddle && paddleGateDecision;
@@ -674,8 +804,9 @@ async function recognizeImageInternal(buffer, options = {}) {
       const scores = paddleLines.map(line => Number(line.confidence)).filter(Number.isFinite);
       const paddleConfidence = scores.length ? scores.reduce((sum, value) => sum + value, 0) / scores.length * 100 : 0;
       const paddleWords = paddleLines.flatMap(line =>
-        (String(line.text || '').match(/[\\p{L}\\p{N}][\\p{L}\\p{N}'’-]*/gu) || [])
+        (String(line.text || '').match(/[A-Za-zÀ-ž0-9][A-Za-zÀ-ž0-9'’-]*/g) || [])
           .map(text => ({ text, confidence: (Number(line.confidence) || 0) * 100 })));
+      const paddleWordQuality = scoreOcrWordPlausibility(paddleResult.text, paddleWords);
       const paddleReceiptScore = isReceiptLike(paddleResult.text)
         ? receiptStructureScore(paddleResult.text, paddleConfidence) : null;
       const paddleArithmeticCheck = paddleReceiptScore ? analyzeReceipt(paddleResult.text).arithmeticCheck : null;
@@ -685,38 +816,46 @@ async function recognizeImageInternal(buffer, options = {}) {
       const paddleArithmeticAdjustment = paddleArithmeticCheck?.checked && paddleArithmeticIsObserved
         ? (paddleArithmeticCheck.matches ? 14 : -18)
         : (paddleHasFullPaymentLabels ? -10 : 0);
+      const paddleLexicalAdjustment = paddleWordQuality.wordCount >= 3
+        ? Math.max(-24, Math.min(8, (paddleWordQuality.qualityScore - 0.72) * 45))
+        : 0;
       const paddleScore = paddleReceiptScore
-        ? paddleReceiptScore.score + paddleArithmeticAdjustment
+        ? paddleReceiptScore.score + paddleArithmeticAdjustment + paddleLexicalAdjustment
         : scoreRecognition({ text: paddleResult.text, confidence: paddleConfidence, words: paddleWords });
       const tesseractScore = best.score;
+      const tesseractWordQuality = best.wordQuality || scoreOcrWordPlausibility(tesseractSelectedText, tesseractWords);
+      const paddleLexicallySupported = !paddleWordQuality.retryNeeded &&
+        (paddleWordQuality.qualityScore >= tesseractWordQuality.qualityScore - 0.12 ||
+          paddleWordQuality.knownWordCount >= tesseractWordQuality.knownWordCount + 2);
       // Preserve structured identifiers when one OCR engine drops their leading characters.
       const identifiers = value => (String(value || '').toUpperCase().match(/\b[A-Z]{2,6}[-/]\d{2,}\b/g) || []);
       const tesseractIdentifiers = identifiers(tesseractSelectedText);
       const paddleIdentifiers = new Set(identifiers(paddleResult.text));
       const paddleDroppedIdentifiers = tesseractIdentifiers.some(identifier => !paddleIdentifiers.has(identifier));
-      const paddleWins = paddleResult.text.length >= 8 && !paddleDroppedIdentifiers &&
+      const paddleWins = paddleResult.text.length >= 8 && !paddleDroppedIdentifiers && paddleLexicallySupported &&
         (paddleScore > tesseractScore + 1.25 || (best.confidence < 55 && paddleConfidence >= 82));
       paddleDiagnostics = {
         available: true, used: paddleWins, status: 'completed',
         confidence: Number(paddleConfidence.toFixed(2)),
         score: Number(paddleScore.toFixed(2)), tesseractScore: Number(tesseractScore.toFixed(2)),
+        wordQuality: paddleWordQuality, lexicalAdjustment: paddleLexicalAdjustment,
         initializationMs: paddleStatus().startup?.startupMs ?? null,
         cpuThreads: paddleStatus().startup?.cpuThreads ?? null,
         predictionMs: paddleResult.timings?.predictionMs ?? null,
         requestMs: paddleResult.timings?.requestMs ?? null,
         lineCount: paddleLines.length, receiptStructure: paddleReceiptScore, arithmeticCheck: paddleArithmeticCheck, arithmeticAdjustment: paddleArithmeticAdjustment,
-        selectionReason: paddleWins ? 'PaddleOCR scored higher using text coverage and receipt structure.' : 'Tesseract retained; PaddleOCR is kept as independent evidence.'
+        selectionReason: paddleWins ? 'PaddleOCR scored higher and did not reduce word plausibility.' : 'Tesseract retained; PaddleOCR is kept as independent evidence or had weaker word plausibility.'
       };
       diagnostics.push({
         variant: 'paddle-pp-ocrv6', psm: null, confidence: paddleConfidence,
         score: Number(paddleScore.toFixed(2)), characters: paddleResult.text.length,
-        lineCount: paddleLines.length
+        wordQuality: paddleWordQuality, lineCount: paddleLines.length
       });
       if (paddleWins) {
         best = {
           ...best, text: normalizeOcrText(paddleResult.text),
           confidence: paddleConfidence, variant: 'paddle-pp-ocrv6',
-          pageSegmentation: null, score: paddleScore,
+          pageSegmentation: null, score: paddleScore, wordQuality: paddleWordQuality,
           result: { data: { text: paddleResult.text, confidence: paddleConfidence, words: paddleWords, tsv: '' } }
         };
       }
@@ -742,14 +881,21 @@ async function recognizeImageInternal(buffer, options = {}) {
   }
 
   stageTimings.paddleMs = runPaddle ? Date.now() - paddleStartedAt : 0;
-  const languageAudit = auditOcrText(tesseractSelectedText, paddleResult?.lines || [], tesseractWords);
+  const comparisonLines = best.variant === 'paddle-pp-ocrv6'
+    ? tesseractSelectedText.split(/\r?\n/).filter(Boolean).map(text => ({ text, confidence: tesseractConfidence / 100 }))
+    : (paddleResult?.lines || []);
+  const languageAudit = auditOcrText(best.text, comparisonLines, best.result?.data?.words || []);
   if (languageAudit.typoCandidateCount) warnings.push(languageAudit.typoCandidateCount + ' token memiliki kemungkinan salah baca karakter; saran hanya untuk pemeriksaan, teks tidak diubah otomatis.');
   if (languageAudit.noiseCount) warnings.push(languageAudit.noiseCount + ' token dicurigai noise/simbol; teks sumber tetap dipertahankan.');
   if (languageAudit.ambiguousGlyphCount) warnings.push(languageAudit.ambiguousGlyphCount + ' karakter tunggal ambigu (bisa kode, inisial, varian, atau noise); tidak dihapus otomatis.');
   if (languageAudit.disagreements.length) warnings.push(languageAudit.disagreements.length + ' baris berbeda antara Tesseract dan PaddleOCR; perlu pemeriksaan visual.');
   if (best.confidence < 60) warnings.push('Keyakinan OCR rendah; periksa teks dan seluruh nominal secara manual.');
+  if (prepared?.metadata?.blurDetected) warnings.push(prepared.metadata.sharpeningApplied
+    ? 'Gambar terdeteksi buram; kandidat dengan penajaman ringan diuji. Periksa hasil OCR terhadap gambar sumber.'
+    : 'Gambar sangat buram; detail karakter tidak dapat dipulihkan dengan yakin. Periksa langsung terhadap gambar sumber.');
   if (prepared && !prepared.metadata.perspectiveCorrected) warnings.push('Batas perspektif dokumen tidak terdeteksi dengan yakin; koreksi perspektif mungkin tidak diterapkan.');
   if (best.confidence < 75) warnings.push('Hasil OCR belum cukup kuat untuk dianggap final.');
+  if (best.wordQuality?.retryNeeded) warnings.push('Kandidat OCR masih didominasi pola kata yang tidak wajar; teks dipertahankan apa adanya dan perlu pemeriksaan visual.');
   const rejectedRegionRows = regionRefinements.filter(item => !item.accepted && !item.deferred && !item.unavailable).map(item => item.rowIndex);
   const deferredRegionRows = regionRefinements.filter(item => item.deferred).map(item => item.rowIndex);
   const refinementUnavailable = regionRefinements.some(item => item.unavailable);
@@ -761,17 +907,76 @@ async function recognizeImageInternal(buffer, options = {}) {
     if (receipt.noiseLines) warnings.push('Ada baris yang dicurigai sebagai artefak OCR; teks mentah tetap dipertahankan untuk pemeriksaan.');
     if (receipt.itemLines < 2) warnings.push('Baris item struk belum terdeteksi secara konsisten.');
   }
+  let review = null;
+  if (options.includeReviewGeometry === true) {
+    const tesseractReview = parseTsvReview(tesseractTsv);
+    const spatialReview = parseTsvReview(spatialTsv);
+    const paddleReviewLines = (paddleResult?.lines || []).map((line, lineIndex) => {
+      const box = line.box || {};
+      const coordinates = [Number(box.left), Number(box.top), Number(box.width), Number(box.height)];
+      if (!coordinates.every(Number.isFinite) || coordinates[2] <= 0 || coordinates[3] <= 0) return null;
+      const confidenceValue = Number(line.confidence);
+      return {
+        lineIndex, text: String(line.text || ''), lineText: String(line.text || ''),
+        confidence: Number.isFinite(confidenceValue) ? confidenceValue * 100 : null,
+        left: coordinates[0], top: coordinates[1], width: coordinates[2], height: coordinates[3],
+        kind: 'line', engine: 'PaddleOCR PP-OCRv6'
+      };
+    }).filter(Boolean).map((line, lineIndex) => ({ ...line, lineIndex }));
+    const bestIsPaddle = best.variant === 'paddle-pp-ocrv6';
+    const primaryWords = bestIsPaddle ? paddleReviewLines : parseTsvReview(best.result?.data?.tsv || tesseractTsv).words;
+    const alternativeLines = bestIsPaddle
+      ? spatialReview.lines
+      : paddleReviewLines;
+    const geometryVariant = bestIsPaddle ? spatialTsvVariant : best.variant;
+    const sourceDimensions = getImageDimensions(buffer);
+    const geometryCandidate = fullFrameGeometryCandidate || tesseractBest;
+    const geometryDimensions = getImageDimensions(geometryCandidate?.candidate?.buffer || buffer);
+    const geometrySourceCandidate = bestIsPaddle ? null : candidates.find(item => item.name === geometryVariant);
+    const mappedWords = !bestIsPaddle && sourceDimensions
+      ? mapReviewWordsToSource(primaryWords, geometrySourceCandidate?.variantToSource,
+        sourceDimensions.width, sourceDimensions.height)
+      : null;
+    const geometryAligned = Boolean(mappedWords && sourceDimensions?.width && sourceDimensions?.height);
+    const findings = languageAudit.findings || [];
+    const words = (geometryAligned ? mappedWords : primaryWords).map(item => {
+      const confidenceValue = Number(item.confidence);
+      const finding = findings.find(candidate => candidate.status === 'review-only' &&
+        Number(candidate.line) === Number(item.lineIndex) + 1 &&
+        String(candidate.token || '').toLowerCase() === String(item.text || '').toLowerCase());
+      const reason = finding?.reason || (Number.isFinite(confidenceValue) && confidenceValue < 60
+        ? 'Confidence OCR rendah; periksa langsung terhadap gambar sumber.' : null);
+      return { ...item, ...(reason ? { suspicion: reason } : {}), verified: false };
+    });
+    review = {
+      width: geometryAligned ? sourceDimensions.width : (geometryDimensions?.width || sourceDimensions?.width || null),
+      height: geometryAligned ? sourceDimensions.height : (geometryDimensions?.height || sourceDimensions?.height || null),
+      engine: bestIsPaddle ? 'PaddleOCR PP-OCRv6' : 'Tesseract',
+      confidence: best.confidence,
+      text: best.text,
+      geometryAligned,
+      geometryReason: geometryAligned ? null :
+        'Transformasi varian OCR tidak dapat dipetakan dengan aman ke gambar sumber.',
+      words,
+      alternatives: alternativeLines
+    };
+  }
   const response = {
     text: best.text, rawText: rawText || best.text,
+    ...(review ? { review } : {}),
     tsv: tesseractTsv, spatialTsv, spatialTsvVariant,
     confidence: best.confidence, warnings,
     preprocessing: {
-      ...(prepared?.metadata || {}), selectedVariant: best.variant, pageSegmentation: best.pageSegmentation,
+      ...(prepared?.metadata || {}), selectedVariant: best.variant,
+      sharpeningCandidateAvailable: prepared?.metadata?.sharpeningApplied === true,
+      sharpeningApplied: best.variant === 'blur-sharpened',
+      pageSegmentation: best.pageSegmentation,
       speedMode, ocrPassCount: diagnostics.length + (regionCropMetrics?.cropRequests || 0), durationMs: Date.now() - startedAt,
       stageTimings,
       tesseractVariant, tesseractConfidence,
       engineUsed: best.variant === 'paddle-pp-ocrv6' ? 'PaddleOCR PP-OCRv6' : 'Tesseract',
       paddle: paddleDiagnostics, paddleLines: paddleResult?.lines || [],
+      wordQuality: best.wordQuality || scoreOcrWordPlausibility(best.text, best.result?.data?.words || []),
       languageAudit,
       candidatesTested: diagnostics.length, candidateDiagnostics: diagnostics,
       regionRefinements,
@@ -783,7 +988,8 @@ async function recognizeImageInternal(buffer, options = {}) {
         selectedColorLayout: best.pageSegmentation === 6 ? 'block-psm6' : 'column-psm4'
       } : null,
       selectionMethod: coverageFallbackSelected ? 'photo-coverage-fallback'
-        : (isReceiptLike(best.text) ? 'receipt-structure-plus-confidence' : 'ocr-confidence-and-coverage')
+        : (best.wordQuality?.retryNeeded ? 'word-quality-review'
+          : (isReceiptLike(best.text) ? 'receipt-structure-confidence-and-word-quality' : 'ocr-confidence-coverage-and-word-quality'))
     },
     paddleText: paddleResult?.text || null,
     paddleLines: paddleResult?.lines || [],

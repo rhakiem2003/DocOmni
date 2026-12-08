@@ -1455,8 +1455,18 @@ function docxElementForBlock(block, spacingBefore = 0, layout = {}) {
 }
 
 function docxSectionForBlocks(blocks, page, index, totalPages = 1) {
-  const widthPoints = Number(page.widthPoints) || 612;
-  const heightPoints = Number(page.heightPoints) || 792;
+  const rawWidthPoints = page && page.widthPoints !== undefined && page.widthPoints !== null ? page.widthPoints : 612;
+  const rawHeightPoints = page && page.heightPoints !== undefined && page.heightPoints !== null ? page.heightPoints : 792;
+  const widthPoints = Number(rawWidthPoints);
+  const heightPoints = Number(rawHeightPoints);
+  if (!Number.isFinite(widthPoints) || widthPoints <= 0 ||
+      !Number.isFinite(heightPoints) || heightPoints <= 0) {
+    throw new Error(
+      'Dimensi halaman ' + (index + 1) + ' tidak valid untuk DOCX. ' +
+      'Lebar=' + String(rawWidthPoints) + ' pt, tinggi=' + String(rawHeightPoints) +
+      ' pt. Ukuran halaman harus berupa angka positif; sumber PDF perlu diperiksa.'
+    );
+  }
   const printableMinimum = 36;
   const sourceBlocks = (blocks || []).filter(block => block && block.type !== 'pageImage');
   const footerBlocks = sourceBlocks.filter(block => block.type === 'paragraph' &&

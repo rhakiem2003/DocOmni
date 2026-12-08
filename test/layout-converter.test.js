@@ -5,7 +5,7 @@ const path = require('node:path');
 const AdmZip = require('adm-zip');
 const PDFDocument = require('pdfkit');
 const { createCanvas } = require('@napi-rs/canvas');
-const { createLayoutPreservingFile } = require('../layout-converter');
+const { createLayoutPreservingFile, removeMatchingImagePlacement } = require('../layout-converter');
 const {
   tsvToGeometryRows,
   geometryRowsToBlocks,
@@ -165,6 +165,176 @@ async function makeMixedDigitalAndScannedPdf() {
   await finished;
   return Buffer.concat(chunks);
 }
+
+async function makeHybridEmbeddedScanPdf(options = {}) {
+  const canvas = createCanvas(1200, 650);
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, 1200, 650);
+  context.fillStyle = '#111111';
+  context.font = 'bold 64px Arial';
+  context.fillText('SCANNED SECTION', 70, 150);
+  context.font = 'bold 52px Arial';
+  context.fillText('REFERENCE CODE XY-2026', 70, 300);
+  context.fillText('TOTAL 125000', 70, 450);
+  const scanImage = canvas.toBuffer('image/png');
+
+  const doc = new PDFDocument({ size: 'A4', margin: 36 });
+  const chunks = [];
+  doc.on('data', chunk => chunks.push(chunk));
+  const finished = new Promise((resolve, reject) => {
+    doc.on('end', resolve);
+    doc.on('error', reject);
+  });
+  doc.fontSize(18).text('DIGITAL HEADER MUST STAY EDITABLE', 36, 55);
+  doc.image(scanImage, 36, 170, { fit: [523, 350] });
+  if (options.repeatSmallPlacement) {
+    doc.image(scanImage, 430, 540, { width: 120 });
+  }
+  if (options.overlayNativeText) {
+    doc.fontSize(12).text('NATIVE OVERLAY TEXT', 70, 270);
+  }
+  doc.fontSize(12).text('DIGITAL FOOTER MUST STAY EDITABLE', 36, 690);
+  doc.end();
+  await finished;
+  return Buffer.concat(chunks);
+}
+
+test('replacing one repeated PDF image object preserves its other placements', () => {
+  const first = { type: 'image', sourceId: 'shared-xobject', x: 20, y: 700, widthPoints: 300, heightPoints: 180 };
+  const second = { type: 'image', sourceId: 'shared-xobject', x: 390, y: 180, widthPoints: 80, heightPoints: 48 };
+  const unrelated = { type: 'image', sourceId: 'other-xobject', x: 20, y: 700, widthPoints: 300, heightPoints: 180 };
+  const paragraph = { type: 'paragraph', text: 'Native text' };
+  const remaining = removeMatchingImagePlacement([first, second, unrelated, paragraph], first);
+  assert.deepEqual(remaining, [second, unrelated, paragraph]);
+});
+
+test('a digital PDF page with an embedded scan region keeps both layers editable', async () => {
+  const source = await makeHybridEmbeddedScanPdf();
+  const engine = require('../ocr-engine');
+  const originalRecognizeImage = engine.recognizeImage;
+  let regionOcrCalls = 0;
+  engine.recognizeImage = async imageBuffer => {
+    regionOcrCalls += 1;
+    const width = imageBuffer.readUInt32BE(16);
+    const height = imageBuffer.readUInt32BE(20);
+    const header = 'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext';
+    const records = [
+      [1,1,0,0,0,0,0,0,width,height,-1,''],
+      [5,1,1,1,1,1,70,90,250,45,96,'SCANNED'],
+      [5,1,1,1,1,2,340,90,230,45,96,'SECTION'],
+      [5,1,2,1,2,1,70,240,360,42,95,'REFERENCE'],
+      [5,1,2,1,2,2,445,240,150,42,95,'CODE'],
+      [5,1,3,1,3,1,70,390,190,42,94,'TOTAL'],
+      [5,1,3,1,3,2,275,390,220,42,94,'125000']
+    ];
+    return {
+      text: 'SCANNED SECTION\nREFERENCE CODE\nTOTAL 125000',
+      tsv: [header, ...records.map(row => row.join('\t'))].join('\n')
+    };
+  };
+  try {
+    const output = await createLayoutPreservingFile('docx', source, 'hybrid-embedded-scan.pdf');
+    assert.equal(regionOcrCalls, 1, 'only the embedded scan region should be OCRed');
+    assert.equal(output.pageCount, 1);
+    assert.equal(output.ocrPageCount, 0, 'the page itself remains classified as digital');
+    assert.equal(output.ocrMixedRegionCount, 1);
+    assert.equal(output.ocrMixedWordCount, 6);
+    const zip = new AdmZip(Buffer.from(output.dataBase64, 'base64'));
+    assert.equal(zip.getEntries().filter(entry => entry.entryName.startsWith('word/media/')).length, 0,
+      'the successfully OCR-reconstructed scan image should not be duplicated under its text');
+    const mammoth = require('mammoth');
+    const text = await mammoth.extractRawText({ buffer: Buffer.from(output.dataBase64, 'base64') });
+    assert.match(text.value, /DIGITAL HEADER MUST STAY EDITABLE/);
+    assert.match(text.value, /SCANNED SECTION/);
+    assert.match(text.value, /REFERENCE/);
+    assert.match(text.value, /125000/);
+    assert.match(text.value, /DIGITAL FOOTER MUST STAY EDITABLE/);
+  } finally {
+    engine.recognizeImage = originalRecognizeImage;
+  }
+});
+
+test('OCR replacement removes only the matching placement of a reused PDF image object', async () => {
+  const source = await makeHybridEmbeddedScanPdf({ repeatSmallPlacement: true });
+  const { extractPdfTextGeometry } = require('../pdf-render-engine');
+  const geometry = await extractPdfTextGeometry(source);
+  const placements = geometry.pages[0].images;
+  assert.equal(placements.length, 2);
+  assert.notEqual(placements[0].sourceId, placements[1].sourceId,
+    'PDFKit emits separate image objects for this integration fixture; repeated-object behavior is unit-tested below');
+  const engine = require('../ocr-engine');
+  const originalRecognizeImage = engine.recognizeImage;
+  engine.recognizeImage = async imageBuffer => {
+    const width = imageBuffer.readUInt32BE(16);
+    const height = imageBuffer.readUInt32BE(20);
+    const header = 'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext';
+    const rows = [
+      [1,1,0,0,0,0,0,0,width,height,-1,''],
+      [5,1,1,1,1,1,70,90,250,45,98,'SCANNED'],
+      [5,1,1,1,1,2,340,90,230,45,98,'SECTION']
+    ];
+    return { text: 'SCANNED SECTION', tsv: [header, ...rows.map(row => row.join('\t'))].join('\n') };
+  };
+  try {
+    const output = await createLayoutPreservingFile('docx', source, 'hybrid-reused-image.pdf');
+    assert.equal(output.ocrMixedRegionCount, 1);
+    const zip = new AdmZip(Buffer.from(output.dataBase64, 'base64'));
+    assert.equal(zip.getEntries().filter(entry => entry.entryName.startsWith('word/media/')).length, 1,
+      'the second small placement of the same source image must remain embedded');
+  } finally {
+    engine.recognizeImage = originalRecognizeImage;
+  }
+});
+
+test('native text overlapping a placed raster image is not OCRed a second time', async () => {
+  const source = await makeHybridEmbeddedScanPdf({ overlayNativeText: true });
+  const engine = require('../ocr-engine');
+  const originalRecognizeImage = engine.recognizeImage;
+  let regionOcrCalls = 0;
+  engine.recognizeImage = async () => {
+    regionOcrCalls += 1;
+    throw new Error('overlapping native text should prevent OCR');
+  };
+  try {
+    const output = await createLayoutPreservingFile('docx', source, 'hybrid-native-overlay.pdf');
+    assert.equal(regionOcrCalls, 0);
+    assert.equal(output.ocrMixedRegionCount, 0);
+    const zip = new AdmZip(Buffer.from(output.dataBase64, 'base64'));
+    assert.equal(zip.getEntries().filter(entry => entry.entryName.startsWith('word/media/')).length, 1,
+      'the raster object remains in the document when native text overlaps it');
+    const mammoth = require('mammoth');
+    const text = await mammoth.extractRawText({ buffer: Buffer.from(output.dataBase64, 'base64') });
+    assert.match(text.value, /NATIVE OVERLAY TEXT/);
+  } finally {
+    engine.recognizeImage = originalRecognizeImage;
+  }
+});
+
+test('large raster artwork with only one OCR token remains an image', async () => {
+  const source = await makeHybridEmbeddedScanPdf();
+  const engine = require('../ocr-engine');
+  const originalRecognizeImage = engine.recognizeImage;
+  engine.recognizeImage = async imageBuffer => {
+    const width = imageBuffer.readUInt32BE(16);
+    const height = imageBuffer.readUInt32BE(20);
+    const header = 'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext';
+    const rows = [
+      [1,1,0,0,0,0,0,0,width,height,-1,''],
+      [5,1,1,1,1,1,70,90,250,45,98,'LOGO']
+    ];
+    return { text: 'LOGO', tsv: [header, ...rows.map(row => row.join('\t'))].join('\n') };
+  };
+  try {
+    const output = await createLayoutPreservingFile('docx', source, 'hybrid-artwork.pdf');
+    assert.equal(output.ocrMixedRegionCount, 0);
+    assert.equal(output.ocrMixedRegionFailureCount, 1);
+    const zip = new AdmZip(Buffer.from(output.dataBase64, 'base64'));
+    assert.equal(zip.getEntries().filter(entry => entry.entryName.startsWith('word/media/')).length, 1);
+  } finally {
+    engine.recognizeImage = originalRecognizeImage;
+  }
+});
 
 test('mixed digital and scanned PDF pages are both reconstructed as editable text without page images', async () => {
   const source = await makeMixedDigitalAndScannedPdf();
@@ -357,6 +527,16 @@ test('headings and tables remain separate while body paragraphs merge', () => {
   assert.equal(merged.length, 3);
   assert.equal(merged[1].text, 'A full body line Body continuation');
   assert.equal(merged[2].type, 'table');
+});
+
+test('DOCX rejects negative page dimensions before they become negative twips', async () => {
+  await assert.rejects(
+    blocksToDocx([{
+      page: { widthPoints: -56.5, heightPoints: 792 },
+      blocks: [{ type: 'paragraph', text: 'Must not serialize with a negative page size.', size: 11 }]
+    }], 'invalid-page-size.pdf'),
+    /Dimensi halaman 1 tidak valid.*Lebar=-56.5 pt/i
+  );
 });
 
 test('DOCX sections use content-derived printable margins and exact paragraph line spacing', async () => {

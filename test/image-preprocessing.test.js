@@ -2,6 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
+const { spawnSync } = require('node:child_process');
 const { preprocessImage, getPreprocessorStatus } = require('../image-preprocessing-engine');
 
 for (const fixture of ['receipt-photo-held-tilted.jpg', 'receipt-photo-folded-shadow.jpg']) {
@@ -29,6 +31,31 @@ test('photo analysis detects a strongly colored document background before OCR l
   assert.ok(result.metadata.meanSaturation > 100);
   assert.ok(result.metadata.saturatedPixelRatio > 0.75);
   assert.equal(result.metadata.isColorful, true);
+});
+
+test('selectively sharpens moderate photo blur and records transformation metadata', async t => {
+  const tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'docomni-blur-'));
+  t.after(() => fs.rmSync(tempDirectory, { recursive: true, force: true }));
+  const sourcePath = path.join(__dirname, 'fixtures', 'receipt-photo-held-tilted.jpg');
+  const temporarySource = path.join(tempDirectory, 'source.jpg');
+  const blurredPath = path.join(tempDirectory, 'blurred.jpg');
+  fs.copyFileSync(sourcePath, temporarySource);
+  const python = process.env.DOCOMNI_PYTHON || 'py';
+  const pythonLauncher = /(^|[\\/])py(?:\.exe)?$/i.test(python) || python.toLowerCase() === 'py';
+  const script = [
+    'import cv2,sys',
+    'image=cv2.imread(sys.argv[1])',
+    'blurred=cv2.GaussianBlur(image,(0,0),0.8)',
+    'cv2.imwrite(sys.argv[2],blurred)'
+  ].join('\n');
+  const generated = spawnSync(python, [...(pythonLauncher ? ['-3'] : []), '-c', script, temporarySource, blurredPath], { encoding: 'utf8' });
+  assert.equal(generated.status, 0, generated.stderr || generated.error?.message);
+
+  const result = await preprocessImage(fs.readFileSync(blurredPath), { fastMode: true, photoFastMode: true });
+  assert.ok(result.metadata.sharpnessScore < 80);
+  assert.equal(result.metadata.blurDetected, true);
+  assert.equal(result.metadata.sharpeningApplied, true);
+  assert.ok(result.variants.some(item => item.name === 'blur-sharpened'));
 });
 
 test('OpenCV preprocessing reuses one worker for consecutive photo requests', async () => {

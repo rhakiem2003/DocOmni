@@ -139,3 +139,124 @@ test('Preserve Layout API OCR-reconstructs scanned pages without inserting page 
   const result = await mammoth.extractRawText({ buffer: Buffer.from(data.download.dataBase64, 'base64') });
   assert.ok(result.value.trim().length > 0, 'scanned page must contain editable OCR text');
 });
+
+
+function findInstalledOfficeExecutable(name) {
+  if (process.platform !== 'win32') return null;
+  const roots = [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean);
+  const candidates = [
+    name === 'WINWORD.EXE' ? process.env.WINWORD_PATH : process.env.EXCEL_PATH,
+    ...roots.flatMap(root => [
+      path.join(root, 'Microsoft Office', 'Root', 'Office16', name),
+      path.join(root, 'Microsoft Office', 'Office16', name)
+    ])
+  ].filter(Boolean);
+  return candidates.find(candidate => fs.existsSync(candidate)) || null;
+}
+
+function readPdfText(geometry) {
+  return (geometry?.pages || []).flatMap(page =>
+    (page.rows || []).map(row =>
+      (row.items || []).map(item => String(item.text || item.str || '')).join(' ')
+    )
+  ).join(' ');
+}
+
+test('Word DOCX to PDF uses Microsoft Word and retains selectable document text', {
+  skip: !findInstalledOfficeExecutable('WINWORD.EXE')
+}, async () => {
+  const { Document, Paragraph, Packer } = require('docx');
+  const { extractPdfTextGeometry } = require('../pdf-render-engine');
+  const document = new Document({
+    sections: [{
+      children: [
+        new Paragraph('DOCOMNI WORD TO PDF ACCEPTANCE MARKER'),
+        new Paragraph('Paragraph content exported by Microsoft Word.')
+      ]
+    }]
+  });
+  const source = await Packer.toBuffer(document);
+  const { response, data } = await convert({
+    file: source,
+    filename: 'word-to-pdf-test.docx',
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    targetFormat: 'pdf',
+    conversionMode: 'preserve'
+  });
+  assert.equal(response.status, 200, data.error || 'Word conversion should return HTTP 200');
+  assert.equal(data.success, true, data.error || 'Word conversion should succeed');
+  assert.equal(data.download.layoutMethod, 'microsoft-word-pdf-export');
+  const pdf = Buffer.from(data.download.dataBase64, 'base64');
+  assert.equal(pdf.subarray(0, 5).toString('ascii'), '%PDF-');
+  const geometry = await extractPdfTextGeometry(pdf);
+  assert.match(readPdfText(geometry), /DOCOMNI WORD TO PDF ACCEPTANCE MARKER/);
+});
+
+test('Excel XLSX to PDF renders visible worksheets and keeps cell text selectable', async () => {
+  const { extractPdfTextGeometry } = require('../pdf-render-engine');
+  const workbook = new ExcelJS.Workbook();
+  const summary = workbook.addWorksheet('Summary');
+  summary.columns = [{ width: 24 }, { width: 20 }];
+  summary.addRow(['Metric', 'Value']);
+  summary.addRow(['Revenue', 125000]);
+  summary.addRow(['Status', 'Approved']);
+  summary.getRow(1).font = { bold: true, color: { argb: 'FF1F2937' } };
+  summary.getRow(1).alignment = { horizontal: 'center' };
+  const detail = workbook.addWorksheet('Details');
+  detail.columns = [{ width: 26 }, { width: 18 }];
+  detail.addRow(['Item', 'Quantity']);
+  detail.addRow(['Laptop', 4]);
+  detail.getRow(1).font = { bold: true };
+  const hidden = workbook.addWorksheet('Hidden');
+  hidden.state = 'hidden';
+  hidden.addRow(['DO NOT EXPORT']);
+  const source = Buffer.from(await workbook.xlsx.writeBuffer());
+
+  const { response, data } = await convert({
+    file: source,
+    filename: 'financial-report.xlsx',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    targetFormat: 'pdf',
+    conversionMode: 'preserve'
+  });
+  assert.equal(response.status, 200, data.error || 'Excel conversion should return HTTP 200');
+  assert.equal(data.success, true, data.error || 'Excel conversion should succeed');
+  assert.equal(data.download.layoutMethod, 'exceljs-worksheet-grid');
+  assert.equal(data.download.pageCount, 2);
+  assert.ok(data.download.warnings.some(warning => /Microsoft Excel|grafik|gambar/i.test(warning)));
+  const pdf = Buffer.from(data.download.dataBase64, 'base64');
+  assert.equal(pdf.subarray(0, 5).toString('ascii'), '%PDF-');
+  const geometry = await extractPdfTextGeometry(pdf);
+  const text = readPdfText(geometry);
+  assert.match(text, /Revenue/);
+  assert.match(text, /Approved/);
+  assert.match(text, /Laptop/);
+  assert.doesNotMatch(text, /DO NOT EXPORT/);
+});
+
+test('PNG image to PDF returns one valid page through the Convert API', async () => {
+  const { renderPdfPages } = require('../pdf-render-engine');
+  const image = fs.readFileSync(path.join(__dirname, 'fixtures', 'ocr-sample.png'));
+  const { response, data } = await convert({
+    file: image,
+    filename: 'image-to-pdf.png',
+    type: 'image/png',
+    targetFormat: 'pdf',
+    conversionMode: 'preserve'
+  });
+  assert.equal(response.status, 200, data.error || 'Image conversion should return HTTP 200');
+  assert.equal(data.success, true, data.error || 'Image conversion should succeed');
+  assert.equal(data.download.layoutMethod, 'original-image-as-page');
+  const pdf = Buffer.from(data.download.dataBase64, 'base64');
+  assert.equal(pdf.subarray(0, 5).toString('ascii'), '%PDF-');
+  const rendered = await renderPdfPages(pdf, {
+    renderAllPages: true,
+    maxRenderPages: 2,
+    maxScannedPages: 2,
+    scale: 1,
+    maxDimension: 1200,
+    maxPixels: 1500000
+  });
+  assert.equal(rendered.pageCount, 1);
+  assert.ok(rendered.pages[0]?.image);
+});

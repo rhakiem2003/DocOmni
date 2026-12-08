@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { auditOcrText, protectedToken, candidateSpellings } = require('../ocr-language-audit');
+const { auditOcrText, protectedToken, candidateSpellings, scoreOcrWordPlausibility } = require('../ocr-language-audit');
 
 test('preserves Wondr and other product/brand names instead of treating them as typos', () => {
   assert.equal(protectedToken('Wondr'), true);
@@ -37,6 +37,26 @@ test('flags disagreement between independent OCR engines for visual review', () 
   const result = auditOcrText('Total 92.400', [{ text: 'Wondr by BNI transfer success', confidence: 0.91 }]);
   assert.equal(result.disagreements.length, 1);
   assert.equal(result.disagreements[0].status, 'review-only');
+});
+
+test('scores real Indonesian and English words above random-looking OCR letter groups', () => {
+  const valid = scoreOcrWordPlausibility('invoice amount due date total reference number perusahaan alamat pelanggan');
+  const random = scoreOcrWordPlausibility('QXQZPLM RRR QWRTPLM QXXPRT');
+  assert.ok(valid.qualityScore > 0.9);
+  assert.ok(random.qualityScore < 0.2);
+  assert.equal(random.retryNeeded, true);
+});
+
+test('keeps all-caps product names and mixed alphanumeric codes as plausible tokens', () => {
+  const result = scoreOcrWordPlausibility('BETADINE PEPSODENT BANGO MILO BRG-00871 INV-2026-1842');
+  assert.ok(result.qualityScore > 0.65);
+  assert.equal(result.retryNeeded, false);
+});
+
+test('detects transcripts dominated by isolated single-letter tokens', () => {
+  const result = scoreOcrWordPlausibility('A F R Q');
+  assert.equal(result.retryNeeded, true);
+  assert.ok(result.suspiciousWordCount >= 2);
 });
 
 test('flags low-confidence foreign-script OCR hallucinations as noise on Latin receipts', () => {

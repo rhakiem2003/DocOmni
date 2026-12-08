@@ -203,15 +203,30 @@ async function extractPdf(buffer, options = {}) {
   const warnings = [...rendered.warnings];
   const pageTexts = [];
   const ocrPages = [];
+  const reviewPages = [];
   const confidences = [];
 
   for (const page of rendered.pages) {
     if (!page.image) {
       pageTexts.push(page.nativeText);
+      if (options.includeOcrReview === true) reviewPages.push({
+        pageNumber: page.pageNumber,
+        width: page.widthPoints || null,
+        height: page.heightPoints || null,
+        text: page.nativeText,
+        rawText: page.nativeText,
+        engine: page.nativeText ? 'PDF.js native text' : (page.renderDeferred ? 'OCR deferred' : 'No text detected'),
+        confidence: null,
+        geometryAligned: false,
+        geometryReason: 'Halaman ini tidak menghasilkan geometri OCR.',
+        words: [],
+        alternatives: []
+      });
       continue;
     }
     const result = await recognizeImage(page.image, {
       speedMode,
+      includeReviewGeometry: options.includeOcrReview === true,
       // PDF scan pages retain the established PDF OCR pipeline. The photo-fast
       // path is reserved for standalone image uploads in Extract Text.
       disablePaddle: speedMode,
@@ -226,6 +241,19 @@ async function extractPdf(buffer, options = {}) {
     if (Number.isFinite(Number(result.confidence))) confidences.push(Number(result.confidence));
     const pageWarnings = (result.warnings || []).map(message => 'Halaman ' + page.pageNumber + ': ' + message);
     warnings.push(...pageWarnings);
+    if (options.includeOcrReview === true) reviewPages.push({
+      pageNumber: page.pageNumber,
+      width: page.width,
+      height: page.height,
+      text: result.review?.text || recognizedText,
+      rawText: normalizeText(result.rawText || recognizedText),
+      engine: result.review?.engine || result.preprocessing?.engineUsed || 'Tesseract',
+      confidence: result.review?.confidence ?? result.confidence ?? null,
+      geometryAligned: result.review?.geometryAligned === true,
+      geometryReason: result.review?.geometryReason || null,
+      words: result.review?.words || [],
+      alternatives: result.review?.alternatives || []
+    });
     ocrPages.push({
       pageNumber: page.pageNumber,
       text: pageText,
@@ -268,6 +296,10 @@ async function extractPdf(buffer, options = {}) {
         preprocessing: page.preprocessing
       }))
     } : null,
+    ...(options.includeOcrReview === true ? { ocrReview: {
+      rawText: ocrPages.map(page => page.rawText).filter(Boolean).join('\n\n') || text,
+      pages: reviewPages.sort((a, b) => a.pageNumber - b.pageNumber)
+    } } : {}),
     nativePages: rendered.pages.filter(page => !page.scanned).map(page => ({ pageNumber: page.pageNumber, text: page.nativeText })),
     ocrPages
   };
@@ -307,16 +339,29 @@ function extractPptx(buffer) {
   return { text: normalizeText(slides.join('\n\n')), pageCount: slides.length, warnings: [] };
 }
 
-async function extractImage(buffer) {
-  // Extract Text/Convert prioritize latency: one fast Tesseract path, no PaddleOCR fallback.
-  const result = await recognizeImage(buffer, { speedMode: true, disablePaddle: true });
+async function extractImage(buffer, options = {}) {
+  // Fast remains default; Deep permits selective PaddleOCR fallback for weak Tesseract candidates.
+  const speedMode = options.speedMode !== false;
+  const result = await recognizeImage(buffer, { speedMode, directFastPath: true, disablePaddle: speedMode, includeReviewGeometry: options.includeOcrReview === true });
   return {
     text: result.text,
     rawText: result.rawText,
     pageCount: 1,
     warnings: result.warnings,
     confidence: result.confidence,
-    preprocessing: result.preprocessing
+    preprocessing: result.preprocessing,
+    ...(options.includeOcrReview === true ? { ocrReview: {
+      rawText: result.rawText || result.text,
+      pages: [{
+        pageNumber: 1, width: result.review?.width || null, height: result.review?.height || null,
+        text: result.review?.text || result.text, rawText: result.rawText || result.text,
+        engine: result.review?.engine || result.preprocessing?.engineUsed || 'Tesseract',
+        confidence: result.review?.confidence ?? result.confidence ?? null,
+        geometryAligned: result.review?.geometryAligned === true,
+        geometryReason: result.review?.geometryReason || null,
+        words: result.review?.words || [], alternatives: result.review?.alternatives || []
+      }]
+    } } : {})
   };
 }
 
@@ -333,7 +378,7 @@ async function extractDocumentText(input, fileName, options = {}) {
   else if (extension === '.docx') extracted = await extractDocx(buffer);
   else if (extension === '.xlsx' || extension === '.xlsm') extracted = await extractWorkbook(buffer);
   else if (extension === '.pptx') extracted = extractPptx(buffer);
-  else if (['.png', '.jpg', '.jpeg', '.webp'].includes(extension)) extracted = await extractImage(buffer);
+  else if (['.png', '.jpg', '.jpeg', '.webp'].includes(extension)) extracted = await extractImage(buffer, options);
   else extracted = { text: normalizeText(buffer.toString('utf8')), pageCount: null, warnings: [] };
 
   return {

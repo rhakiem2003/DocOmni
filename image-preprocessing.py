@@ -17,6 +17,14 @@ def order_points(points):
         pts[np.argmax(sums)], pts[np.argmax(diffs)]
     ], dtype=np.float32)
 
+def variant_record(name, image, source_to_variant):
+    matrix = np.asarray(source_to_variant, dtype=np.float64)
+    return {
+        'name': name,
+        'image': encode(image),
+        'variantToSource': np.linalg.inv(matrix).tolist()
+    }
+
 def find_document_quad(img, fast_mode=False):
     h, w = img.shape[:2]
     scale = min(1.0, 1400.0 / max(h, w))
@@ -69,15 +77,15 @@ def find_document_quad(img, fast_mode=False):
 def perspective_correct(img, fast_mode=False):
     points = find_document_quad(img, fast_mode=fast_mode)
     if points is None:
-        return img, False
+        return img, False, np.eye(3, dtype=np.float64)
     tl, tr, br, bl = points
     width = int(max(np.linalg.norm(br - bl), np.linalg.norm(tr - tl)))
     height = int(max(np.linalg.norm(tr - br), np.linalg.norm(tl - bl)))
     if width < 160 or height < 160 or width * height > img.shape[0] * img.shape[1] * 2.5:
-        return img, False
+        return img, False, np.eye(3, dtype=np.float64)
     target = np.array([[0, 0], [width - 1, 0], [width - 1, height - 1], [0, height - 1]], dtype=np.float32)
     matrix = cv2.getPerspectiveTransform(np.asarray(points, dtype=np.float32), target)
-    return cv2.warpPerspective(img, matrix, (width, height), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), True
+    return cv2.warpPerspective(img, matrix, (width, height), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), True, matrix
 
 def estimate_skew(gray, fast_mode=False):
     h, w = gray.shape[:2]
@@ -108,14 +116,15 @@ def estimate_skew(gray, fast_mode=False):
 
 def rotate_bound(img, angle):
     if abs(angle) < 0.25:
-        return img
+        return img, np.eye(3, dtype=np.float64)
     h, w = img.shape[:2]
     matrix = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
     cosine, sine = abs(matrix[0, 0]), abs(matrix[0, 1])
     new_w, new_h = int(h * sine + w * cosine), int(h * cosine + w * sine)
     matrix[0, 2] += new_w / 2 - w / 2
     matrix[1, 2] += new_h / 2 - h / 2
-    return cv2.warpAffine(img, matrix, (new_w, new_h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    affine = np.vstack([matrix, [0.0, 0.0, 1.0]])
+    return cv2.warpAffine(img, matrix, (new_w, new_h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), affine
 
 def normalize_illumination(gray, fast_mode=False):
     # Estimate slowly changing paper/background illumination, then divide it out.
@@ -185,26 +194,63 @@ def main(payload):
     saturated_pixel_ratio = round(float(np.mean(source_saturation > 40)), 4)
     is_colorful = mean_saturation >= 38 and saturated_pixel_ratio >= 0.25
     original_h, original_w = image.shape[:2]
+    source_to_work = np.eye(3, dtype=np.float64)
     if max(image.shape[:2]) > MAX_SIDE:
+        before_resize_h, before_resize_w = image.shape[:2]
         scale = MAX_SIDE / max(image.shape[:2])
         image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        source_to_work = np.array([
+            [image.shape[1] / before_resize_w, 0, 0],
+            [0, image.shape[0] / before_resize_h, 0],
+            [0, 0, 1]
+        ], dtype=np.float64)
+    initial_source_to_work = source_to_work.copy()
+
+    sharpness_score = None
+    blur_detected = False
+    sharpening_applied = False
+    blurred_original = None
+    timings['sharpnessAnalysisMs'] = 0.0
+    if photo_fast_mode:
+        stage_started = time.perf_counter()
+        sharpness_gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        sharpness_scale = min(1.0, 1200.0 / max(sharpness_gray.shape[:2]))
+        sharpness_sample = cv2.resize(sharpness_gray, None, fx=sharpness_scale, fy=sharpness_scale,
+                                      interpolation=cv2.INTER_AREA) if sharpness_scale < 1 else sharpness_gray
+        sharpness_score = float(cv2.Laplacian(sharpness_sample, cv2.CV_64F).var())
+        blur_detected = sharpness_score < 130.0
+        # Moderate blur can benefit from a mild, geometry-preserving unsharp mask.
+        # Severe blur has too little recoverable detail; avoid amplifying artifacts.
+        if 15.0 <= sharpness_score < 130.0:
+            softened = cv2.GaussianBlur(image, (0, 0), sigmaX=0.9)
+            blurred_original = cv2.addWeighted(image, 1.3, softened, -0.3, 0)
+            sharpening_applied = True
+        timings['sharpnessAnalysisMs'] = round((time.perf_counter() - stage_started) * 1000, 1)
 
     stage_started = time.perf_counter()
-    image, perspective = perspective_correct(image, fast_mode=photo_fast_mode)
+    image, perspective, perspective_transform = perspective_correct(image, fast_mode=photo_fast_mode)
+    source_to_work = perspective_transform @ source_to_work
     timings['documentGeometryMs'] = round((time.perf_counter() - stage_started) * 1000, 1)
 
     stage_started = time.perf_counter()
     gray_before = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     skew = estimate_skew(gray_before, fast_mode=photo_fast_mode)
-    image = rotate_bound(image, skew)
+    image, rotation_transform = rotate_bound(image, skew)
+    source_to_work = rotation_transform @ source_to_work
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     timings['deskewMs'] = round((time.perf_counter() - stage_started) * 1000, 1)
 
     # Small phone photos often have too few pixels per character.
     stage_started = time.perf_counter()
     if max(gray.shape[:2]) < 1500:
+        before_resize_h, before_resize_w = gray.shape[:2]
         scale = min(1.8, 1500.0 / max(gray.shape[:2]))
         gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+        source_to_work = np.array([
+            [gray.shape[1] / before_resize_w, 0, 0],
+            [0, gray.shape[0] / before_resize_h, 0],
+            [0, 0, 1]
+        ], dtype=np.float64) @ source_to_work
     timings['resizeMs'] = round((time.perf_counter() - stage_started) * 1000, 1)
 
     stage_started = time.perf_counter()
@@ -220,15 +266,16 @@ def main(payload):
     # fast photos median blur avoids amplifying texture/noise and stays quicker.
     denoised = cv2.bilateralFilter(clahe, 7, 45, 45) if use_bilateral else cv2.medianBlur(clahe, 3)
     timings['contrastDenoiseMs'] = round((time.perf_counter() - stage_started) * 1000, 1)
-    variants = [
-        {'name': 'clahe-denoised', 'image': encode(cv2.cvtColor(denoised, cv2.COLOR_GRAY2BGR))}
-    ]
+    variants = []
+    if blurred_original is not None:
+        variants.append(variant_record('blur-sharpened', blurred_original, initial_source_to_work))
+    variants.append(variant_record('clahe-denoised', cv2.cvtColor(denoised, cv2.COLOR_GRAY2BGR), source_to_work))
     if not fast_mode:
         block = max(25, min(51, (min(gray.shape[:2]) // 35) | 1))
         if block % 2 == 0:
             block += 1
         adaptive = cv2.adaptiveThreshold(denoised, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, block, 9)
-        variants.append({'name': 'adaptive-threshold', 'image': encode(cv2.cvtColor(adaptive, cv2.COLOR_GRAY2BGR))})
+        variants.append(variant_record('adaptive-threshold', cv2.cvtColor(adaptive, cv2.COLOR_GRAY2BGR), source_to_work))
 
     # A centered portrait receipt can occupy only part of a square camera photo.
     # Whole-frame OCR then spends most of its attention on hands/newspaper/background.
@@ -244,12 +291,28 @@ def main(payload):
             crop_gray = cv2.resize(crop_gray, None, fx=crop_scale, fy=crop_scale, interpolation=cv2.INTER_CUBIC)
             crop_gray = normalize_illumination(crop_gray)
             crop_clahe = cv2.createCLAHE(clipLimit=1.8, tileGridSize=(8, 8)).apply(crop_gray)
-            variants.append({'name': 'receipt-center-crop', 'image': encode(cv2.cvtColor(crop_gray, cv2.COLOR_GRAY2BGR))})
-            variants.append({'name': 'receipt-center-crop-clahe', 'image': encode(cv2.cvtColor(crop_clahe, cv2.COLOR_GRAY2BGR))})
+            crop_transform = np.array([
+                [crop_scale, 0, -crop_x1 * crop_scale],
+                [0, crop_scale, 0],
+                [0, 0, 1]
+            ], dtype=np.float64) @ source_to_work
+            variants.append(variant_record('receipt-center-crop', cv2.cvtColor(crop_gray, cv2.COLOR_GRAY2BGR), crop_transform))
+            variants.append(variant_record('receipt-center-crop-clahe', cv2.cvtColor(crop_clahe, cv2.COLOR_GRAY2BGR), crop_transform))
+    if not fast_mode:
+        rotated = cv2.rotate(denoised, cv2.ROTATE_180)
+        orientation_transform = np.array([
+            [-1, 0, denoised.shape[1] - 1],
+            [0, -1, denoised.shape[0] - 1],
+            [0, 0, 1]
+        ], dtype=np.float64) @ source_to_work
+        variants.append(variant_record('orientation-180', cv2.cvtColor(rotated, cv2.COLOR_GRAY2BGR), orientation_transform))
     print(json.dumps({
         'width': int(image.shape[1]), 'height': int(image.shape[0]),
         'originalWidth': int(original_w), 'originalHeight': int(original_h),
         'perspectiveCorrected': bool(perspective), 'deskewDegrees': round(skew, 2),
+        'sharpnessScore': round(sharpness_score, 2) if sharpness_score is not None else None,
+        'blurDetected': bool(blur_detected), 'sharpeningApplied': bool(sharpening_applied),
+        'orientation180CandidateAvailable': not fast_mode,
         'meanSaturation': mean_saturation, 'saturatedPixelRatio': saturated_pixel_ratio,
         'isColorful': bool(is_colorful),
         'timingsMs': {**timings, 'totalMs': round((time.perf_counter() - total_started) * 1000, 1)},

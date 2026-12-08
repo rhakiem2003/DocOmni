@@ -1,4 +1,9 @@
 const path = require('node:path');
+const os = require('node:os');
+const fs = require('node:fs/promises');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const execFileAsync = promisify(execFile);
 const { Document, Paragraph, ImageRun, Packer, SectionType } = require('docx');
 const PptxGenJS = require('pptxgenjs');
 const PDFDocument = require('pdfkit');
@@ -17,6 +22,7 @@ const {
 const { detectRasterTableLines } = require('./raster-grid-engine');
 const { detectFinancialTable, buildDescriptionCropTargets, applyDescriptionCropResults, buildNumericCropTargets, applyNumericCropResults } = require('./ocr-table-engine');
 const { findUnruledItemListTable, buildListNumberCropTargets, applyListNumberCropResults } = require('./unruled-list-table-engine');
+const { renderExcelWorkbookToPdf } = require('./excel-pdf-renderer');
 
 const VISUAL_OUTPUTS = new Set(['pdf', 'docx', 'pptx']);
 const MIME = {
@@ -29,6 +35,95 @@ function safeBaseName(sourceName) {
   return path.basename(sourceName, path.extname(sourceName))
     .replace(/[^a-zA-Z0-9_-]+/g, '_')
     .replace(/^_+|_+$/g, '') || 'document';
+}
+
+function findEmbeddedScanCandidates(page) {
+  const pageWidth = Number(page?.widthPoints);
+  const pageHeight = Number(page?.heightPoints);
+  if (!(pageWidth > 0 && pageHeight > 0)) return [];
+  const pageArea = pageWidth * pageHeight;
+  const images = Array.isArray(page.images) ? page.images : [];
+  return images.filter(image => {
+    const x = Number(image?.x);
+    const y = Number(image?.y);
+    const width = Number(image?.widthPoints);
+    const height = Number(image?.heightPoints);
+    if (!image?.data || !image?.sourceId ||
+        ![x, y, width, height].every(Number.isFinite) ||
+        width <= 0 || height <= 0) return false;
+
+    const widthRatio = width / pageWidth;
+    const heightRatio = height / pageHeight;
+    const areaRatio = (width * height) / pageArea;
+    if (widthRatio < 0.45 || heightRatio < 0.16 || areaRatio < 0.08 ||
+        (widthRatio >= 0.94 && heightRatio >= 0.94)) return false;
+
+    // A raster object with native text drawn over it is left untouched. OCRing
+    // it would duplicate existing PDF text and create overlapping Word content.
+    const containsNativeText = (page.rows || []).some(row =>
+      (row.items || []).some(item => {
+        const itemX = Number(item.x);
+        const itemY = Number(item.y ?? row.y);
+        const itemWidth = Number(item.width);
+        const itemHeight = Number(item.height || item.size);
+        if (![itemX, itemY, itemWidth, itemHeight].every(Number.isFinite) ||
+            itemWidth <= 0 || itemHeight <= 0) return false;
+        const overlapX = Math.min(x + width, itemX + itemWidth) - Math.max(x, itemX);
+        const overlapY = Math.min(y, itemY + itemHeight) -
+          Math.max(y - height, itemY);
+        return overlapX > 1 && overlapY > 1;
+      })
+    );
+    return !containsNativeText;
+  });
+}
+
+function cropRenderedPageRegion(sourceImage, page, image) {
+  const pageWidth = Number(page.widthPoints);
+  const pageHeight = Number(page.heightPoints);
+  if (!sourceImage || !(pageWidth > 0 && pageHeight > 0)) return null;
+  const scaleX = sourceImage.width / pageWidth;
+  const scaleY = sourceImage.height / pageHeight;
+  const left = Math.max(0, Math.floor(Number(image.x) * scaleX));
+  const top = Math.max(0, Math.floor((pageHeight - Number(image.y)) * scaleY));
+  const right = Math.min(sourceImage.width, Math.ceil((Number(image.x) + Number(image.widthPoints)) * scaleX));
+  const bottom = Math.min(sourceImage.height, Math.ceil((pageHeight - Number(image.y) + Number(image.heightPoints)) * scaleY));
+  const width = right - left;
+  const height = bottom - top;
+  if (width < 24 || height < 18) return null;
+  const canvas = createCanvas(width, height);
+  canvas.getContext('2d').drawImage(sourceImage, left, top, width, height, 0, 0, width, height);
+  return {
+    buffer: canvas.toBuffer('image/png'),
+    width,
+    height,
+    xPoints: left / scaleX,
+    bottomPoints: pageHeight - bottom / scaleY,
+    widthPoints: width / scaleX,
+    heightPoints: height / scaleY
+  };
+}
+
+function removeMatchingImagePlacement(blocks, image) {
+  return (blocks || []).filter(block => {
+    if (block?.type !== 'image' || String(block.sourceId) !== String(image?.sourceId)) return true;
+    const samePlacement = ['x', 'y', 'widthPoints', 'heightPoints'].every(key =>
+      Number.isFinite(Number(block[key])) &&
+      Math.abs(Number(block[key]) - Number(image[key])) <= 1
+    );
+    return !samePlacement;
+  });
+}
+
+function translateRegionGeometry(geometry, region) {
+  return (geometry?.rows || []).map(row => ({
+    ...row,
+    y: region.bottomPoints + Number(row.y || 0),
+    items: (row.items || []).map(item => ({
+      ...item,
+      x: region.xPoints + Number(item.x || 0)
+    }))
+  }));
 }
 
 function pointsForImage(width, height, maxLongSidePoints = 842) {
@@ -45,6 +140,73 @@ async function normalizeImage(buffer) {
     width: image.width,
     height: image.height
   };
+}
+
+async function officeFileToPdf(buffer, sourceName, options = {}) {
+  const extension = path.extname(sourceName || '').toLowerCase();
+  const isWord = ['.docx', '.docm'].includes(extension);
+  const isExcel = ['.xlsx', '.xlsm'].includes(extension);
+  if (!isWord && !isExcel) {
+    throw new Error('Format Office tidak didukung untuk ekspor PDF: ' + (extension || '(tanpa ekstensi)'));
+  }
+  if (isExcel) {
+    return renderExcelWorkbookToPdf(buffer, sourceName);
+  }
+  if (process.platform !== 'win32') {
+    throw new Error('Ekspor PDF dengan layout asli dari DOCX/XLSX memerlukan Microsoft Office pada Windows atau renderer Office yang kompatibel.');
+  }
+
+  const temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'docomni-office-pdf-'));
+  const inputPath = path.join(temporaryDirectory, 'source' + extension);
+  const outputPath = path.join(temporaryDirectory, 'converted.pdf');
+  const scriptPath = path.join(__dirname, 'scripts', 'office-to-pdf.ps1');
+  const officeName = isWord ? 'Microsoft Word' : 'Microsoft Excel';
+
+  try {
+    await fs.writeFile(inputPath, buffer);
+    await execFileAsync(options.powershellPath || process.env.POWERSHELL_PATH || 'powershell.exe', [
+      '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', scriptPath,
+      '-InputPath', inputPath,
+      '-OutputPath', outputPath
+    ], {
+      cwd: __dirname,
+      windowsHide: true,
+      timeout: Math.max(10000, Number(options.officeTimeoutMs) || 180000),
+      maxBuffer: 1024 * 1024,
+      encoding: 'utf8'
+    });
+
+    const pdf = await fs.readFile(outputPath);
+    if (pdf.length < 100 || pdf.subarray(0, 5).toString('ascii') !== '%PDF-') {
+      throw new Error('Aplikasi Office tidak menghasilkan PDF yang valid.');
+    }
+
+    return {
+      filename: safeBaseName(sourceName) + '_converted.pdf',
+      mimeType: MIME.pdf,
+      dataBase64: pdf.toString('base64'),
+      sizeBytes: pdf.length,
+      pageCount: null,
+      conversionMode: 'preserve-layout',
+      layoutMethod: isWord ? 'microsoft-word-pdf-export' : 'microsoft-excel-pdf-export',
+      editableText: false,
+      renderer: officeName,
+      warnings: isWord
+        ? ['PDF dirender langsung oleh Microsoft Word lokal; halaman, font, tabel, gambar, header, dan footer mengikuti hasil cetak Word.']
+        : [
+          'PDF diekspor langsung oleh Microsoft Excel lokal menggunakan pengaturan cetak dan Print Area setiap worksheet.',
+          'Worksheet tersembunyi tidak diekspor; periksa Print Area dan Page Layout bila ada kolom/baris yang tidak tampak.'
+        ]
+    };
+  } catch (error) {
+    const details = [error?.stderr, error?.stdout, error?.message]
+      .map(value => String(value || '').trim())
+      .filter(Boolean)[0] || 'Renderer Office gagal atau tidak tersedia.';
+    throw new Error('Konversi ' + path.basename(sourceName) + ' ke PDF melalui ' + officeName + ' gagal: ' + details.slice(0, 500));
+  } finally {
+    await fs.rm(temporaryDirectory, { recursive: true, force: true }).catch(() => {});
+  }
 }
 
 async function cropSignatureObjects(pageImageBuffer, page, options = {}) {
@@ -404,6 +566,10 @@ async function rebuildPdfLayout(buffer, sourceName, target, options = {}) {
       ocrImage: scanDetected ? renderedPage?.image || null : null,
       ocrPixelWidth: renderedPage?.width || null,
       ocrPixelHeight: renderedPage?.height || null,
+      renderedPageImage: renderedPage?.image || null,
+      mixedOcrCandidates: scanDetected ? [] : findEmbeddedScanCandidates(page),
+      mixedOcrRegions: [],
+      mixedOcrFailures: [],
       renderDeferred: renderedPage?.renderDeferred === true
     };
   }));
@@ -532,6 +698,69 @@ async function rebuildPdfLayout(buffer, sourceName, target, options = {}) {
     }
   }
 
+  // Pages that already contain native PDF text may also contain placed
+  // scan images. OCR only substantial image regions that do not overlap native
+  // text, then map their word boxes back into the original page coordinate space.
+  for (const record of pagesBlocks) {
+    if (record.scanDetected || !record.mixedOcrCandidates?.length) continue;
+    let renderedImage = null;
+    for (const image of record.mixedOcrCandidates) {
+      try {
+        if (!record.renderedPageImage) {
+          record.mixedOcrFailures.push({ sourceId: image.sourceId, reason: 'Halaman tidak tersedia sebagai raster untuk pemotongan OCR.' });
+          continue;
+        }
+        if (!renderedImage) renderedImage = await loadImage(record.renderedPageImage);
+        const region = cropRenderedPageRegion(renderedImage, record.page, image);
+        if (!region) {
+          record.mixedOcrFailures.push({ sourceId: image.sourceId, reason: 'Area gambar terlalu kecil atau berada di luar halaman.' });
+          continue;
+        }
+        if (!recognizeImage) ({ recognizeImage } = require('./ocr-engine'));
+        const ocr = await recognizeImage(region.buffer, {
+          speedMode: options.ocrSpeedMode !== false,
+          pageSegmentationMode: options.ocrPageSegmentationMode || 11,
+          suppressAutoRetry: options.ocrSuppressAutoRetry === true,
+          disablePaddle: options.disablePaddleOcr !== false
+        });
+        const geometry = tsvToGeometryRows(ocr?.spatialTsv || ocr?.tsv, {
+          widthPoints: region.widthPoints,
+          heightPoints: region.heightPoints,
+          pixelWidth: region.width,
+          pixelHeight: region.height
+        });
+        const regionRows = translateRegionGeometry(geometry, region);
+        const regionBlocks = regionRows.length
+          ? geometryRowsToEditableBlocks(regionRows, [], [])
+          : [];
+        if (!regionBlocks.length || geometry.wordCount < 2 ||
+            !Number.isFinite(geometry.meanConfidence) || geometry.meanConfidence < 45) {
+          record.mixedOcrFailures.push({
+            sourceId: image.sourceId,
+            reason: 'Bukti OCR belum cukup kuat (minimal dua kata dengan confidence rata-rata 45); gambar sumber dipertahankan.'
+          });
+          continue;
+        }
+
+        // Replace only this raster object after successful OCR geometry.
+        // If OCR fails, the original object stays in the DOCX to avoid data loss.
+        record.blocks = removeMatchingImagePlacement(record.blocks, image);
+        record.blocks.push(...regionBlocks);
+        record.blocks.sort((a, b) => (Number(b.y) || 0) - (Number(a.y) || 0));
+        record.mixedOcrRegions.push({
+          sourceId: image.sourceId,
+          wordCount: geometry.wordCount,
+          meanConfidence: geometry.meanConfidence
+        });
+      } catch (error) {
+        record.mixedOcrFailures.push({
+          sourceId: image.sourceId,
+          reason: String(error?.message || error).slice(0, 220)
+        });
+      }
+    }
+  }
+
   const missingPages = pagesBlocks.filter(({ blocks }) => !blocks.length);
   if (missingPages.length) {
     const details = missingPages.map(record => {
@@ -547,6 +776,11 @@ async function rebuildPdfLayout(buffer, sourceName, target, options = {}) {
 
   const tableCount = countTables(pagesBlocks);
   const ocrPageCount = pagesBlocks.filter(record => record.ocrReconstructed).length;
+  const ocrMixedRegionCount = pagesBlocks.reduce((sum, record) => sum + (record.mixedOcrRegions?.length || 0), 0);
+  const ocrMixedWordCount = pagesBlocks.reduce((sum, record) =>
+    sum + (record.mixedOcrRegions || []).reduce((regionSum, region) => regionSum + (Number(region.wordCount) || 0), 0), 0
+  );
+  const ocrMixedRegionFailureCount = pagesBlocks.reduce((sum, record) => sum + (record.mixedOcrFailures?.length || 0), 0);
   const ocrGeometryPageCount = pagesBlocks.filter(record => record.ocrGeometryUsed).length;
   const ocrTextFallbackPageCount = Math.max(0, ocrPageCount - ocrGeometryPageCount);
   const ocrWordCount = pagesBlocks.reduce((sum, record) => sum + (record.ocrGeometryWordCount || 0), 0);
@@ -575,6 +809,8 @@ async function rebuildPdfLayout(buffer, sourceName, target, options = {}) {
   const rasterGridPartialPageCount = pagesBlocks.filter(record => record.rasterGridPartialUsed).length;
   if (rasterGridPageCount) warnings.push(rasterGridPageCount + ' halaman formulir menggunakan rekonstruksi garis tabel lokal dari raster PDF; teks tetap editable dan gambar sumber ditempatkan sebagai objek gambar pada selnya.');
   if (ocrPageCount) warnings.push(ocrPageCount + ' halaman pindai berhasil direkonstruksi dari OCR; periksa ejaan dan susunan kolomnya.');
+  if (ocrMixedRegionCount) warnings.push(ocrMixedRegionCount + ' area gambar yang berisi scan pada halaman digital direkonstruksi sebagai teks editable tanpa mengulang OCR teks native.');
+  if (ocrMixedRegionFailureCount) warnings.push(ocrMixedRegionFailureCount + ' area gambar campuran tidak dapat direkonstruksi dari OCR; gambar sumber tetap dipertahankan agar konten tidak hilang.');
   if (ocrGeometryPageCount) warnings.push(ocrGeometryPageCount + ' halaman scan direkonstruksi menggunakan posisi kata (bounding box) OCR.');
   if (ocrStructuredTableRowCount) warnings.push(ocrStructuredTableRowCount + ' baris tabel hasil scan dibangun dari header dan koordinat OCR; periksa sel yang masih ditandai perlu tinjauan.');
   if (ocrUnruledListRowCount) warnings.push(ocrUnruledListRowCount + ' baris daftar tanpa garis dibentuk dari header Item/Number; angka tanpa dua pembacaan crop yang sepakat dibiarkan kosong untuk tinjauan.');
@@ -600,6 +836,9 @@ async function rebuildPdfLayout(buffer, sourceName, target, options = {}) {
     layoutMethod: 'editable-layout-rebuild',
     editableText: true,
     ocrPageCount,
+    ocrMixedRegionCount,
+    ocrMixedWordCount,
+    ocrMixedRegionFailureCount,
     ocrGeometryPageCount,
     ocrTextFallbackPageCount,
     ocrWordCount,
@@ -653,6 +892,10 @@ async function createLayoutPreservingFile(format, input, sourceName, options = {
   }
   const extension = path.extname(sourceName || '').toLowerCase();
   const buffer = Buffer.isBuffer(input) ? input : Buffer.from(input);
+
+  if (target === 'pdf' && ['.docx', '.docm', '.xlsx', '.xlsm'].includes(extension)) {
+    return officeFileToPdf(buffer, sourceName, options);
+  }
 
   if (extension === '.pdf') {
     if (target === 'pdf') {
@@ -743,8 +986,10 @@ async function createLayoutPreservingFile(format, input, sourceName, options = {
 
 module.exports = {
   createLayoutPreservingFile,
+  removeMatchingImagePlacement,
   renderPdfForLayout,
   pagesToDocx,
   pagesToPptx,
-  normalizeImage
+  normalizeImage,
+  officeFileToPdf
 };

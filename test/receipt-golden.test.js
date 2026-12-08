@@ -229,5 +229,5 @@ test('Warung Pasta original photo produces four item rows and a reconciled payme
   assert.equal(analysis.arithmeticCheck.checked, true);
   assert.equal(analysis.arithmeticCheck.matches, true);
   assert.equal(analysis.arithmeticCheck.expectedTotal, 92400);
-  assert.equal(result.sourceInfo.preprocessing.selectionMethod, 'receipt-structure-plus-confidence');
+  assert.equal(result.sourceInfo.preprocessing.selectionMethod, 'receipt-structure-confidence-and-word-quality');
 });

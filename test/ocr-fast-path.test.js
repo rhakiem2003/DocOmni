@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  recognizeImage, shouldRetryRecognition, shouldRunPaddle,
+  recognizeImage, shouldRetryRecognition, shouldRunPaddle, scoreRecognition,
   getImageDimensions, selectInitialPageSegmentation,
   selectFallbackPageSegmentation, shouldPreferCoverageFallback
 } = require('../ocr-engine');
@@ -31,6 +31,24 @@ test('Deep OCR retries receipt text when item rows are incomplete', () => {
 
 test('missing OCR candidate requires a retry', () => {
   assert.equal(shouldRetryRecognition(null), true);
+});
+
+test('fast OCR retries high-confidence transcripts made of random-looking words', () => {
+  assert.equal(shouldRetryRecognition({
+    text: 'QXQZPLM RRR QWRTPLM QXXPRT', confidence: 96
+  }), true);
+});
+
+test('word plausibility can outweigh a higher character confidence score', () => {
+  const validWords = scoreRecognition({
+    text: 'invoice amount due date total reference number company address customer',
+    confidence: 78
+  });
+  const randomLetters = scoreRecognition({
+    text: 'QXQZPLM RRR QWRTPLM QXXPRT RANDOMX QQQQ',
+    confidence: 97
+  });
+  assert.ok(validWords > randomLetters);
 });
 
 test('fast photo output with broad text coverage avoids a redundant receipt retry', () => {
@@ -93,6 +111,14 @@ test('coverage fallback can replace a shorter first pass only when confidence st
   assert.equal(shouldPreferCoverageFallback(initial, { text: 'complete transcript '.repeat(30), confidence: 49 }), false);
   assert.equal(shouldPreferCoverageFallback(initial, { text: 'slightly longer transcript', confidence: 70 }), false);
   assert.equal(shouldPreferCoverageFallback(null, { text: 'first-pass transcript', confidence: 90 }), false);
+  assert.equal(shouldPreferCoverageFallback(
+    { text: 'invoice amount due date total reference number '.repeat(4), confidence: 70 },
+    { text: 'QXQZPLM RRR QWRTPLM QXXPRT '.repeat(12), confidence: 75 }
+  ), false);
+  assert.equal(shouldPreferCoverageFallback(
+    { text: 'QXQZPLM RRR QWRTPLM QXXPRT '.repeat(3), confidence: 70 },
+    { text: 'QXQZPLM RRR QWRTPLM QXXPRT '.repeat(12), confidence: 75 }
+  ), false);
 });
 
 test('small low-resolution supermarket photo uses 2x PSM6 and preserves full receipt coverage', async () => {

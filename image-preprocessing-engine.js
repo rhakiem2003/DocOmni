@@ -40,10 +40,11 @@ function ensureWorker() {
   if (workerChild && workerChild.exitCode == null && !workerChild.killed) return workerChild;
 
   const python = process.env.DOCOMNI_PYTHON || 'py';
+  const pythonLauncher = /(^|[\\/])py(?:\.exe)?$/i.test(python) || String(python).toLowerCase() === 'py';
   const script = path.join(__dirname, 'image-preprocessing.py');
   stdoutBuffer = '';
   stderrTail = '';
-  const child = spawn(python, ['-3', script, '--worker'], {
+  const child = spawn(python, [...(pythonLauncher ? ['-3'] : []), script, '--worker'], {
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'pipe']
   });
@@ -127,6 +128,10 @@ async function preprocessImage(buffer, options = {}) {
       originalHeight: parsed.originalHeight,
       perspectiveCorrected: Boolean(parsed.perspectiveCorrected),
       deskewDegrees: Number(parsed.deskewDegrees) || 0,
+      sharpnessScore: parsed.sharpnessScore == null ? null : Number(parsed.sharpnessScore),
+      blurDetected: parsed.blurDetected === true,
+      sharpeningApplied: parsed.sharpeningApplied === true,
+      orientation180CandidateAvailable: parsed.orientation180CandidateAvailable === true,
       meanSaturation: Number(parsed.meanSaturation) || 0,
       saturatedPixelRatio: Number(parsed.saturatedPixelRatio) || 0,
       isColorful: parsed.isColorful === true,
@@ -134,7 +139,10 @@ async function preprocessImage(buffer, options = {}) {
     },
     variants: parsed.variants.map(item => ({
       name: item.name,
-      buffer: Buffer.from(item.image, 'base64')
+      buffer: Buffer.from(item.image, 'base64'),
+      variantToSource: Array.isArray(item.variantToSource) && item.variantToSource.length === 3 &&
+        item.variantToSource.every(row => Array.isArray(row) && row.length === 3 && row.every(Number.isFinite))
+        ? item.variantToSource.map(row => row.map(Number)) : null
     }))
   };
 }

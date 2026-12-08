@@ -62,7 +62,7 @@ function hasValidLanToken(candidate) {
   return expected.length === supplied.length && crypto.timingSafeEqual(expected, supplied);
 }
 app.use((req, res, next) => {
-  if (!req.path.startsWith('/api/') || req.path === '/api/health') return next();
+  if (!req.path.startsWith('/api/') || req.path === '/api/health' || req.path === '/api/lan/pair' || req.path === '/api/lan/pair-code' || req.path === '/api/lan/pair-status') return next();
   if (isLoopbackAddress(req.socket.remoteAddress)) return next();
   if (!LAN_ACCESS_TOKEN) {
     return res.status(503).json({ success: false, error: 'Akses LAN belum dikonfigurasi dengan aman pada komputer pemroses.' });
@@ -95,6 +95,61 @@ function limitHeavyJobs(req, res, next) {
 
 app.use(express.json({ limit: '25mb' }));
 
+// Short-lived, one-time pairing lets a trusted phone obtain the LAN key
+// without manually typing the long secret. Code generation is loopback-only.
+let lanPairing = null;
+let lanPairingStatus = { connected: false, expired: false };
+app.get('/api/lan/pair-code', (req, res) => {
+  if (!isLoopbackAddress(req.socket.remoteAddress)) {
+    return res.status(403).json({ success: false, error: 'Kode pairing hanya dapat dibuat dari komputer pemroses.' });
+  }
+  if (!LAN_ACCESS_TOKEN) {
+    return res.status(503).json({ success: false, error: 'Kunci akses LAN belum dikonfigurasi.' });
+  }
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+  lanPairing = { code, expiresAt: Date.now() + 120000, attempts: 0 };
+  lanPairingStatus = { connected: false, expired: false };
+  return res.json({ success: true, code, expiresInSeconds: 120 });
+});
+
+app.get('/api/lan/pair-status', (req, res) => {
+  if (!isLoopbackAddress(req.socket.remoteAddress)) {
+    return res.status(403).json({ success: false, error: 'Status pairing hanya dapat diperiksa dari komputer pemroses.' });
+  }
+  if (!lanPairingStatus.connected && lanPairing && Date.now() > lanPairing.expiresAt) {
+    lanPairing = null;
+    lanPairingStatus.expired = true;
+  }
+  return res.json({
+    success: true,
+    connected: Boolean(lanPairingStatus.connected),
+    expired: Boolean(lanPairingStatus.expired)
+  });
+});
+
+app.post('/api/lan/pair', (req, res) => {
+  if (!LAN_ACCESS_TOKEN) {
+    return res.status(503).json({ success: false, error: 'Kunci akses LAN belum dikonfigurasi.' });
+  }
+  const supplied = String(req.body?.code || '').trim();
+  if (!lanPairing || Date.now() > lanPairing.expiresAt || lanPairing.attempts >= 5) {
+    lanPairing = null;
+    if (!lanPairingStatus.connected) lanPairingStatus.expired = true;
+    return res.status(401).json({ success: false, error: 'Kode pairing kedaluwarsa. Buat kode baru di komputer pemroses.' });
+  }
+  lanPairing.attempts += 1;
+  if (!/^\d{6}$/.test(supplied) || supplied !== lanPairing.code) {
+    if (lanPairing.attempts >= 5) {
+      lanPairing = null;
+      lanPairingStatus.expired = true;
+    }
+    return res.status(401).json({ success: false, error: 'Kode pairing salah atau sudah tidak berlaku.' });
+  }
+  lanPairing = null;
+  lanPairingStatus.connected = true;
+  return res.json({ success: true, accessKey: LAN_ACCESS_TOKEN });
+});
+
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_FILE_SIZE, files: 10 },
@@ -106,6 +161,11 @@ const upload = multer({
     callback(null, true);
   }
 });
+
+function resolveOcrModeUsed(extracted, requestedMode) {
+  const pages = extracted?.ocrReview?.pages || [];
+  return pages.some(page => /tesseract|paddleocr/i.test(String(page.engine || ''))) ? requestedMode : 'native';
+}
 
 function safeDisplayName(value) {
   return path.basename(String(value || 'document')).replace(/[\u0000-\u001F]/g, '').slice(0, 180);
@@ -149,6 +209,7 @@ async function processDocument(req, res, defaultFormat, purpose = 'convert') {
   }
 
   const isExtraction = purpose === 'extract';
+  const requestedOcrMode = ['accurate', 'deep'].includes(String(req.body.ocrMode || '').toLowerCase()) ? 'accurate' : 'fast';
   const sourceName = safeDisplayName(req.file.originalname);
   const extension = path.extname(sourceName).toLowerCase();
   const targetFormat = String(req.body.targetFormat || defaultFormat).toLowerCase().replace(/^\./, '');
@@ -194,9 +255,14 @@ async function processDocument(req, res, defaultFormat, purpose = 'convert') {
         conversionInfo: { mode: 'copy-original', layoutPreserved: true, editable: true }
       });
     }
-    const extracted = await extractDocumentText(req.file.buffer, sourceName);
+    const extracted = await extractDocumentText(req.file.buffer, sourceName, {
+      speedMode: requestedOcrMode === 'fast', includeOcrReview: true
+    });
     return res.json({
       success: true,
+      ocrMode: requestedOcrMode,
+      rawText: extracted.rawText || extracted.text,
+      ocrReview: extracted.ocrReview || null,
       result: extracted.text,
       sourceInfo: {
         filename: sourceName, sizeBytes: req.file.size, type: extension.slice(1),
@@ -383,7 +449,9 @@ async function processDocument(req, res, defaultFormat, purpose = 'convert') {
     }
   }
 
-  const extracted = await extractDocumentText(req.file.buffer, sourceName);
+  const extracted = await extractDocumentText(req.file.buffer, sourceName, isExtraction ? {
+    speedMode: requestedOcrMode === 'fast', includeOcrReview: true
+  } : {});
   if (!extracted.hasText) {
     return res.status(422).json({
       success: false,
@@ -403,10 +471,16 @@ async function processDocument(req, res, defaultFormat, purpose = 'convert') {
   ];
   return res.json({
     success: true,
+    ...(isExtraction ? {
+      ocrMode: requestedOcrMode,
+      rawText: extracted.rawText || extracted.text,
+      ocrReview: extracted.ocrReview || null
+    } : {}),
     result: isExtraction ? extracted.text : '',
     contentDisplay: isExtraction ? 'text' : 'none',
     sourceInfo: {
       ...getSourceInfo(req.file, extracted),
+      ...(isExtraction ? { ocrModeUsed: resolveOcrModeUsed(extracted, requestedOcrMode) } : {}),
       conversionMode: 'editable-reflow',
       layoutPreserved: false
     },
@@ -431,6 +505,20 @@ function validateExportTables(tables) {
 
 app.get(['/favicon.svg', '/favicon.ico'], (req, res) => {
   res.type('image/svg+xml').sendFile(path.join(__dirname, 'favicon.svg'));
+});
+
+app.get('/app.css', (req, res) => {
+  res.type('text/css').sendFile(path.join(__dirname, 'app.css'));
+});
+
+app.get('/assets/lucide.js', (req, res) => {
+  res.type('application/javascript').sendFile(path.join(__dirname, 'node_modules', 'lucide', 'dist', 'umd', 'lucide.min.js'));
+});
+
+app.get('/assets/pdfjs/:asset', (req, res) => {
+  const allowedAssets = new Set(['pdf.min.mjs', 'pdf.worker.min.mjs']);
+  if (!allowedAssets.has(req.params.asset)) return res.sendStatus(404);
+  res.type('text/javascript').sendFile(path.join(__dirname, 'node_modules', 'pdfjs-dist', 'build', req.params.asset));
 });
 
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));

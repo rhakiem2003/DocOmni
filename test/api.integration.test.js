@@ -281,11 +281,11 @@ test('POST /api/extract-data rejects a fake workbook before parsing', async t =>
   assert.match(data.error, /tidak cocok/);
 });
 
-test('POST /api/extract-data accepts CSV uploads and returns intact quoted fields', async t => {
+test('POST /api/extract-data preserves quoted CSV fields and normalizes numeric amount columns', async t => {
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise(resolve => server.close(resolve)));
-  const csv = 'Invoice;Vendor;Amount\r\nINV-1;PT A;1.500.000\r\nINV-2;PT B;275.000';
+  const csv = 'Invoice;Vendor;Amount\r\nINV-1;"PT A; Supply";1.500.000\r\nINV-2;"PT B";275.000';
   const form = new FormData();
   form.append('file', new Blob([csv], { type: 'text/csv' }), 'invoices.csv');
   const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/extract-data', {
@@ -295,5 +295,6 @@ test('POST /api/extract-data accepts CSV uploads and returns intact quoted field
   assert.equal(response.status, 200);
   assert.equal(data.tables.length, 1);
   assert.deepEqual(data.tables[0].headers, ['Invoice', 'Vendor', 'Amount']);
-  assert.deepEqual(data.tables[0].rows, [['INV-1', 'PT A', '1.500.000'], ['INV-2', 'PT B', '275.000']]);
+  assert.deepEqual(data.tables[0].rows, [['INV-1', 'PT A; Supply', 1500000], ['INV-2', 'PT B', 275000]]);
+  assert.deepEqual(data.tables[0].numericColumns, [2]);
 });

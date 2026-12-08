@@ -10,13 +10,29 @@ const protectedTerms = new Set([
 
 const commonWords = new Set((
   'the a an and or but for to from of in on at by with is are was were be been being this that these those ' +
+  'i we you they he she it my our your their his her its as not no yes do does did can could will would shall should may might must ' +
   'subtotal total service tax table guest amount item quantity price payment cash change discount receipt ' +
+  'date time name address number code customer vendor supplier description unit weight dimension delivery shipping sender receiver ' +
+  'document report statement account balance reference transaction branch employee company authorized approved request form page file ' +
+  'invoice bill receipt order purchase sales inventory stock warehouse signature sign sender recipient subject attachment enclosure ' +
   'makan minum makanan minuman jumlah harga bayar pembayaran tunai kembali diskon pajak biaya layanan menu market ' +
   'tanggal waktu nama alamat nomor pelanggan barang produk satu dua tiga empat lima enam tujuh delapan sembilan ' +
   'sepuluh pembelian penjualan keterangan uraian satuan berat ukuran pcs buah paket botol gelas nasi ayam ikan ' +
   'kopi teh air gula garam roti susu mie pasta meja tamu kasir terima kasih kunjungan ' +
   'bank rekening transfer saldo kartu debit kredit cabang transaksi berhasil gagal bukti pembayaran ' +
-  'invoice faktur kwitansi kuitansi nota toko perusahaan alamat telepon email total subtotal pajak ppn pb1'
+  'faktur kwitansi kuitansi nota toko perusahaan telepon email total subtotal ppn pb1 ' +
+  'surat perihal kepada lampiran pengirim penerima pengiriman pengantar ekspedisi kurir jalan kota provinsi kabupaten kecamatan kelurahan ' +
+  'pemilik nasabah rekening koran mutasi saldo awal saldo akhir debit kredit penarikan setoran biaya administrasi ' +
+  'nominal nilai tagihan jatuh tempo dibayar terbilang terima pembayaran penerimaan pengeluaran ' +
+  'karyawan jabatan divisi departemen manajer direktur tanda tangan nama lengkap tempat lahir alamat domisili ' +
+  'tanggal lahir tanggal surat nomor surat lampiran hal perihal kepada dari dengan hormat bersama ini ' +
+  'berdasarkan sesuai untuk tentang adalah dalam pada oleh dari atau dan serta telah dapat tidak akan ' +
+  'invoice transcript partial complete clear full page text amount due account holder balance transfer successful ' +
+  'unit price total amount item description quantity subtotal grand total tax vat gst discount promotion ' +
+  'company customer supplier address phone email website reference number invoice date due date payment terms ' +
+  'product goods service delivery shipping destination origin weight length width height volume package ' +
+  'approved received prepared checked printed original copy signature authorized official statement report ' +
+  'bener karna sudah benar salah baik baru lama tanggal bulan tahun hari nama nomor barang harga jumlah'
 ).split(/\s+/));
 
 const confusionPairs = [
@@ -41,6 +57,102 @@ function candidateSpellings(token) {
     if (lower.includes(from)) candidates.add(lower.replaceAll(from, to));
   }
   return [...candidates].filter(candidate => commonWords.has(candidate) && candidate !== lower);
+}
+
+function longestConsonantRun(value) {
+  const matches = String(value || '').toLowerCase().match(/[bcdfghjklmnpqrstvwxyz]+/g) || [];
+  return matches.reduce((longest, item) => Math.max(longest, item.length), 0);
+}
+
+function scoreOcrWordPlausibility(text, words = []) {
+  const source = Array.isArray(words) && words.length
+    ? words.map(word => ({ text: String(word?.text || '').trim(), confidence: Number.isFinite(Number(word?.confidence)) ? Number(word.confidence) : null }))
+    : (String(text || '').match(/[\p{L}\p{N}][\p{L}\p{N}'’.-]*/gu) || [])
+      .map(token => ({ text: token, confidence: null }));
+  const assessments = [];
+  for (const entry of source) {
+    const token = entry.text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+    const letters = token.match(/[\p{L}]/gu) || [];
+    if (!letters.length) continue;
+    const lower = token.toLowerCase();
+    const normalized = lower.normalize('NFKC');
+    const confidence = entry.confidence;
+    const hasDigit = /\d/.test(token);
+    const allUpper = /^[A-Z][A-Z0-9._/-]*$/.test(token);
+    const titleCase = /^[A-Z][a-z]/.test(token);
+    const vowelCount = (normalized.match(/[aeiou]/g) || []).length;
+    const vowelRatio = vowelCount / Math.max(1, letters.length);
+    const consonantRun = longestConsonantRun(normalized);
+    const repeatedRun = /(.)\1{2,}/i.test(normalized);
+    let score = 0.70;
+    let category = 'plausible-unknown';
+
+    if (hasDigit) {
+      score = 0.88;
+      category = 'identifier-or-mixed-token';
+    } else if (commonWords.has(normalized) || protectedTerms.has(normalized)) {
+      score = 1;
+      category = protectedTerms.has(normalized) ? 'protected-name' : 'known-word';
+    } else if (repeatedRun) {
+      score = 0.04;
+      category = 'likely-random-repetition';
+    } else if (letters.length === 1) {
+      score = 0.35;
+      category = 'ambiguous-single-glyph';
+    } else if (letters.length >= 4 && vowelCount === 0) {
+      score = 0.05;
+      category = 'likely-random-no-vowels';
+    } else if (letters.length >= 5 && consonantRun >= 5) {
+      score = 0.12;
+      category = 'unlikely-consonant-sequence';
+    } else if (letters.length >= 4 && vowelRatio < 0.17) {
+      score = 0.24;
+      category = 'unlikely-letter-pattern';
+    } else if (letters.length >= 4 && vowelRatio > 0.84) {
+      score = 0.35;
+      category = 'unlikely-vowel-pattern';
+    } else if (candidateSpellings(token).length) {
+      score = 0.43;
+      category = 'possible-character-confusion';
+    } else if (allUpper && letters.length <= 4) {
+      score = 0.78;
+      category = 'possible-acronym-or-code';
+    } else if (titleCase) {
+      score = 0.82;
+      category = 'possible-proper-name';
+    } else if (allUpper && confidence != null && confidence < 65) {
+      score = 0.55;
+      category = 'uncertain-uppercase-word';
+    } else if (allUpper) {
+      score = 0.72;
+      category = 'possible-brand-or-uppercase-word';
+    } else if (letters.length <= 2) {
+      score = 0.76;
+      category = 'short-word-or-initial';
+    }
+
+    if (confidence != null && confidence < 25 && score < 0.70) score = Math.max(0.02, score - 0.12);
+    assessments.push({ token, confidence, score, category });
+  }
+
+  const qualityScore = assessments.length
+    ? assessments.reduce((sum, item) => sum + item.score, 0) / assessments.length
+    : 1;
+  const suspicious = assessments.filter(item => [
+    'likely-random-repetition', 'likely-random-no-vowels', 'unlikely-consonant-sequence',
+    'unlikely-letter-pattern', 'unlikely-vowel-pattern', 'possible-character-confusion', 'ambiguous-single-glyph'
+  ].includes(item.category));
+  const suspiciousWordCount = suspicious.length;
+  const retryNeeded = assessments.length >= 4 && suspiciousWordCount >= 2 && qualityScore < 0.64;
+  return {
+    qualityScore: Number(qualityScore.toFixed(3)),
+    wordCount: assessments.length,
+    knownWordCount: assessments.filter(item => ['known-word', 'protected-name'].includes(item.category)).length,
+    plausibleWordCount: assessments.filter(item => item.score >= 0.68).length,
+    suspiciousWordCount,
+    retryNeeded,
+    suspiciousTokens: suspicious.slice(0, 10).map(({ token, confidence, category }) => ({ token, confidence, category }))
+  };
 }
 
 function auditOcrText(text, paddleLines = [], tesseractWords = []) {
@@ -166,4 +278,4 @@ function auditOcrText(text, paddleLines = [], tesseractWords = []) {
   };
 }
 
-module.exports = { auditOcrText, protectedToken, candidateSpellings };
+module.exports = { auditOcrText, protectedToken, candidateSpellings, scoreOcrWordPlausibility };

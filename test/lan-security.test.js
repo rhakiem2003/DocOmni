@@ -39,4 +39,36 @@ test('LAN API requires a valid access key while loopback remains available', asy
 
   const local = await fetch('http://127.0.0.1:' + port + '/api/convert', { method: 'POST' });
   assert.equal(local.status, 400);
+
+  const pairCodeResponse = await fetch('http://127.0.0.1:' + port + '/api/lan/pair-code');
+  assert.equal(pairCodeResponse.status, 200);
+  const pairCode = await pairCodeResponse.json();
+  assert.match(pairCode.code, /^\d{6}$/);
+
+  const localStatusBefore = await fetch('http://127.0.0.1:' + port + '/api/lan/pair-status');
+  assert.equal(localStatusBefore.status, 200);
+  assert.deepEqual(await localStatusBefore.json(), { success: true, connected: false, expired: false });
+
+  const remoteStatus = await fetch('http://' + address + ':' + port + '/api/lan/pair-status');
+  assert.equal(remoteStatus.status, 403, 'pairing status must only be readable by the processing computer');
+
+  const phonePairing = await fetch('http://' + address + ':' + port + '/api/lan/pair', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: pairCode.code })
+  });
+  assert.equal(phonePairing.status, 200);
+  const phoneAccess = await phonePairing.json();
+  assert.equal(phoneAccess.success, true);
+  assert.equal(phoneAccess.accessKey, token);
+
+  const localStatusAfter = await fetch('http://127.0.0.1:' + port + '/api/lan/pair-status');
+  assert.deepEqual(await localStatusAfter.json(), { success: true, connected: true, expired: false });
+
+  const replay = await fetch('http://' + address + ':' + port + '/api/lan/pair', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: pairCode.code })
+  });
+  assert.equal(replay.status, 401, 'pairing code must be single use');
 });
