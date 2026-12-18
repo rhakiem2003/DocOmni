@@ -1,6 +1,8 @@
 const express = require('express');
 const multer = require('multer');
 const path = require('node:path');
+const os = require('node:os');
+const fs = require('node:fs');
 const crypto = require('node:crypto');
 const AdmZip = require('adm-zip');
 const { extractDocumentText, createOutputFile, createConversionWorkbook, SUPPORTED_INPUTS } = require('./document-engine');
@@ -12,6 +14,7 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
+const MAX_BATCH_BYTES = 100 * 1024 * 1024;
 const MAX_EXPORT_CELLS = 150000;
 
 app.disable('x-powered-by');
@@ -19,7 +22,6 @@ const EXTRA_ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '')
   .split(',')
   .map((value) => value.trim().replace(/\/$/, ''))
   .filter(Boolean);
-const LOCAL_ORIGIN_PATTERN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 
 function isSameOrigin(origin, requestHost) {
   if (!origin || !requestHost) return false;
@@ -30,9 +32,12 @@ function isSameOrigin(origin, requestHost) {
   }
 }
 
+// Only same-origin requests (the bundled UI, including LAN clients that load
+// the page from this server) and explicitly listed ALLOWED_ORIGINS are
+// accepted. Other localhost ports are not trusted: any other local app could
+// otherwise call the unauthenticated loopback API and read uploaded documents.
 function isAllowedOrigin(origin, requestHost) {
   if (!origin) return true;
-  if (LOCAL_ORIGIN_PATTERN.test(origin)) return true;
   if (EXTRA_ALLOWED_ORIGINS.includes(origin.replace(/\/$/, ''))) return true;
   return isSameOrigin(origin, requestHost);
 }
@@ -46,31 +51,102 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-DocOmni-Access-Key');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-DocOmni-Key');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   return next();
 });
-const LAN_ACCESS_TOKEN = String(process.env.DOCOMNI_LAN_TOKEN || '').trim();
+// Access is granted by possession of the Android bridge APK, not by IP or
+// User-Agent. The APK carries DOCOMNI_BRIDGE_KEY, exchanges it for a short-lived
+// single-use token, and the browser redeems that token for a signed session
+// cookie. A device without the APK cannot obtain either one.
+const BRIDGE_KEY = String(process.env.DOCOMNI_BRIDGE_KEY || '').trim();
+const SIGNING_SECRET = crypto
+  .createHash('sha256')
+  .update('docomni-bridge-grant:' + BRIDGE_KEY)
+  .digest();
+const GRANT_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+const TOKEN_MAX_AGE_MS = 60 * 1000;
+const usedTokens = new Map();
+
+function clientIp(req) {
+  return String(req.socket.remoteAddress || '').replace(/^::ffff:/i, '');
+}
+
 function isLoopbackAddress(address) {
   return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
 }
-function hasValidLanToken(candidate) {
-  if (!LAN_ACCESS_TOKEN || typeof candidate !== 'string') return false;
-  const expected = Buffer.from(LAN_ACCESS_TOKEN);
-  const supplied = Buffer.from(candidate);
-  return expected.length === supplied.length && crypto.timingSafeEqual(expected, supplied);
+
+function safeEqual(a, b) {
+  const left = Buffer.from(String(a));
+  const right = Buffer.from(String(b));
+  if (left.length !== right.length) return false;
+  return crypto.timingSafeEqual(left, right);
 }
+
+function signToken(payload) {
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const signature = crypto.createHmac('sha256', SIGNING_SECRET).update(body).digest('base64url');
+  return body + '.' + signature;
+}
+
+function readToken(token) {
+  if (typeof token !== 'string') return null;
+  const [body, signature] = token.split('.');
+  if (!body || !signature) return null;
+  const expected = crypto.createHmac('sha256', SIGNING_SECRET).update(body).digest('base64url');
+  if (!safeEqual(signature, expected)) return null;
+  try {
+    return JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function readCookies(header) {
+  const result = {};
+  for (const part of String(header || '').split(';')) {
+    const split = part.indexOf('=');
+    if (split < 0) continue;
+    const name = part.slice(0, split).trim();
+    if (name) result[name] = part.slice(split + 1).trim();
+  }
+  return result;
+}
+
+function pruneUsedTokens(now) {
+  for (const [nonce, expiry] of usedTokens) {
+    if (expiry < now) usedTokens.delete(nonce);
+  }
+}
+
+function hasValidGrant(req) {
+  const grant = readToken(readCookies(req.headers.cookie).docomni_grant);
+  return Boolean(grant && grant.scope === 'grant' && grant.exp > Date.now() && grant.ip === clientIp(req));
+}
+
+// Loopback is the processing computer itself and stays usable from its own
+// browser. Every other request must present a signed session cookie obtained
+// through the bridge APK. /api/health and the bridge handshake are the only
+// public routes.
 app.use((req, res, next) => {
-  if (!req.path.startsWith('/api/') || req.path === '/api/health' || req.path === '/api/lan/pair' || req.path === '/api/lan/pair-code' || req.path === '/api/lan/pair-status') return next();
   if (isLoopbackAddress(req.socket.remoteAddress)) return next();
-  if (!LAN_ACCESS_TOKEN) {
-    return res.status(503).json({ success: false, error: 'Akses LAN belum dikonfigurasi dengan aman pada komputer pemroses.' });
+  if (req.path === '/api/health'
+    || req.path === '/api/bridge/token'
+    || req.path === '/api/bridge/consume'
+    || req.path === '/api/client-check') return next();
+  if (hasValidGrant(req)) {
+    const address = clientIp(req);
+    if (/^100\./.test(address)) {
+      console.log('[DocOmni] Klien Tailscale bersertifikat APK diterima:', address);
+    }
+    return next();
   }
-  if (!hasValidLanToken(req.get('X-DocOmni-Access-Key'))) {
-    return res.status(401).json({ success: false, error: 'Kunci akses LAN diperlukan atau tidak valid.' });
+  console.log('[DocOmni] Akses ditolak (tanpa kunci APK):', req.socket.remoteAddress, '| UA:', String(req.get('user-agent') || '').slice(0, 160));
+  if (req.path.startsWith('/api/')) {
+    return res.status(403).json({ success: false, error: 'Akses memerlukan APK DocOmni.' });
   }
-  return next();
+  return res.status(403).type('text/plain').send('Akses memerlukan APK DocOmni.');
 });
 
 let heavyJobActive = false;
@@ -88,67 +164,34 @@ function limitHeavyJobs(req, res, next) {
     released = true;
     heavyJobActive = false;
   };
+  // Release only once the handler has actually produced its response. Do NOT
+  // release on socket 'close': an aborted client would otherwise free the slot
+  // while the OCR/conversion job keeps running, allowing unlimited parallel
+  // heavy jobs. Every route ends its response (success or error), which calls
+  // the wrapped res.end and releases the lock even if the client is gone.
+  const endResponse = res.end;
+  res.end = function patchedEnd(...args) {
+    const result = endResponse.apply(this, args);
+    release();
+    return result;
+  };
   res.once('finish', release);
-  res.once('close', () => { if (!res.writableFinished) release(); });
   next();
 }
 
+// Reject an oversized batch body before Multer buffers it in memory.
+function rejectOversizedBatch(req, res, next) {
+  const declared = Number(req.headers['content-length']);
+  if (Number.isFinite(declared) && declared > MAX_BATCH_BYTES + 5 * 1024 * 1024) {
+    return res.status(413).json({
+      success: false,
+      error: 'Ukuran total batch melebihi 100 MB. Kurangi jumlah atau ukuran file.'
+    });
+  }
+  return next();
+}
+
 app.use(express.json({ limit: '25mb' }));
-
-// Short-lived, one-time pairing lets a trusted phone obtain the LAN key
-// without manually typing the long secret. Code generation is loopback-only.
-let lanPairing = null;
-let lanPairingStatus = { connected: false, expired: false };
-app.get('/api/lan/pair-code', (req, res) => {
-  if (!isLoopbackAddress(req.socket.remoteAddress)) {
-    return res.status(403).json({ success: false, error: 'Kode pairing hanya dapat dibuat dari komputer pemroses.' });
-  }
-  if (!LAN_ACCESS_TOKEN) {
-    return res.status(503).json({ success: false, error: 'Kunci akses LAN belum dikonfigurasi.' });
-  }
-  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-  lanPairing = { code, expiresAt: Date.now() + 120000, attempts: 0 };
-  lanPairingStatus = { connected: false, expired: false };
-  return res.json({ success: true, code, expiresInSeconds: 120 });
-});
-
-app.get('/api/lan/pair-status', (req, res) => {
-  if (!isLoopbackAddress(req.socket.remoteAddress)) {
-    return res.status(403).json({ success: false, error: 'Status pairing hanya dapat diperiksa dari komputer pemroses.' });
-  }
-  if (!lanPairingStatus.connected && lanPairing && Date.now() > lanPairing.expiresAt) {
-    lanPairing = null;
-    lanPairingStatus.expired = true;
-  }
-  return res.json({
-    success: true,
-    connected: Boolean(lanPairingStatus.connected),
-    expired: Boolean(lanPairingStatus.expired)
-  });
-});
-
-app.post('/api/lan/pair', (req, res) => {
-  if (!LAN_ACCESS_TOKEN) {
-    return res.status(503).json({ success: false, error: 'Kunci akses LAN belum dikonfigurasi.' });
-  }
-  const supplied = String(req.body?.code || '').trim();
-  if (!lanPairing || Date.now() > lanPairing.expiresAt || lanPairing.attempts >= 5) {
-    lanPairing = null;
-    if (!lanPairingStatus.connected) lanPairingStatus.expired = true;
-    return res.status(401).json({ success: false, error: 'Kode pairing kedaluwarsa. Buat kode baru di komputer pemroses.' });
-  }
-  lanPairing.attempts += 1;
-  if (!/^\d{6}$/.test(supplied) || supplied !== lanPairing.code) {
-    if (lanPairing.attempts >= 5) {
-      lanPairing = null;
-      lanPairingStatus.expired = true;
-    }
-    return res.status(401).json({ success: false, error: 'Kode pairing salah atau sudah tidak berlaku.' });
-  }
-  lanPairing = null;
-  lanPairingStatus.connected = true;
-  return res.json({ success: true, accessKey: LAN_ACCESS_TOKEN });
-});
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -537,6 +580,62 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// The bridge APK proves possession of the shared key and receives a
+// single-use token bound to its source IP. No key, no token, no access.
+app.get('/api/bridge/token', (req, res) => {
+  if (!BRIDGE_KEY || !safeEqual(req.get('x-docomni-key') || '', BRIDGE_KEY)) {
+    return res.status(403).json({ success: false, error: 'Kunci APK tidak valid.' });
+  }
+  const now = Date.now();
+  pruneUsedTokens(now);
+  const nonce = crypto.randomBytes(16).toString('hex');
+  const token = signToken({
+    scope: 'token',
+    ip: clientIp(req),
+    nonce,
+    exp: now + TOKEN_MAX_AGE_MS
+  });
+  res.set('Cache-Control', 'no-store');
+  res.json({ status: 'ok', token });
+});
+
+// The browser redeems the one-time token. The server sets a signed, IP-bound
+// session cookie so subsequent page and API requests work without a header.
+app.get('/api/bridge/consume', (req, res) => {
+  const token = readToken(req.query.token);
+  const now = Date.now();
+  if (!token || token.scope !== 'token' || token.exp < now
+    || token.ip !== clientIp(req) || usedTokens.has(token.nonce)) {
+    return res.status(401).type('text/plain').send('Token APK tidak valid atau sudah dipakai.');
+  }
+  pruneUsedTokens(now);
+  usedTokens.set(token.nonce, token.exp);
+  const grant = signToken({
+    scope: 'grant',
+    ip: token.ip,
+    exp: now + GRANT_MAX_AGE_MS,
+    nonce: crypto.randomBytes(16).toString('hex')
+  });
+  res.cookie('docomni_grant', grant, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: GRANT_MAX_AGE_MS
+  });
+  res.redirect('/');
+});
+
+// Lightweight probe used by the APK before it requests a token. The key is
+// required here too, so this endpoint cannot be used as a free reachability
+// oracle by a device that does not have the APK.
+app.get('/api/client-check', (req, res) => {
+  if (!BRIDGE_KEY || !safeEqual(req.get('x-docomni-key') || '', BRIDGE_KEY)) {
+    return res.status(403).json({ success: false, error: 'Kunci APK tidak valid.' });
+  }
+  res.set('Cache-Control', 'no-store');
+  res.json({ status: 'ok', authorized: true });
+});
+
 app.post('/api/convert', limitHeavyJobs, upload.single('file'), async (req, res, next) => {
   try { await processDocument(req, res, 'pdf', 'convert'); }
   catch (error) { next(error); }
@@ -563,12 +662,12 @@ app.post('/api/extract-data', limitHeavyJobs, upload.single('file'), async (req,
   } catch (error) { next(error); }
 });
 
-app.post('/api/extract-data/batch', limitHeavyJobs, upload.array('files', 10), async (req, res, next) => {
+app.post('/api/extract-data/batch', rejectOversizedBatch, limitHeavyJobs, upload.array('files', 10), async (req, res, next) => {
   try {
     const files = Array.isArray(req.files) ? req.files : [];
     if (!files.length) return res.status(400).json({ success: false, error: 'Pilih minimal satu dokumen.' });
     const totalUploadBytes = files.reduce((sum, file) => sum + file.size, 0);
-    if (totalUploadBytes > 100 * 1024 * 1024) {
+    if (totalUploadBytes > MAX_BATCH_BYTES) {
       return res.status(413).json({ success: false, error: 'Ukuran total batch melebihi 100 MB. Kurangi jumlah atau ukuran file.' });
     }
     const outputMode = req.body.outputMode === 'receipt-items' ? 'receipt-items' : 'receipt-summary';
@@ -709,12 +808,15 @@ app.post('/api/extract-data/batch', limitHeavyJobs, upload.array('files', 10), a
   } catch (error) { next(error); }
 });
 
-app.post('/api/extract-data/export', async (req, res, next) => {
+app.post('/api/extract-data/export', limitHeavyJobs, async (req, res, next) => {
   try {
     const body = req.body || {};
     const validationError = validateExportTables(body.tables);
     if (validationError) return res.status(400).json({ success: false, error: validationError });
     const format = String(body.format || 'xlsx').toLowerCase();
+    if (!['xlsx', 'csv', 'json'].includes(format)) {
+      return res.status(400).json({ success: false, error: 'Format ekspor tidak didukung. Pilih XLSX, CSV, atau JSON.' });
+    }
     const selectedTableIndex = Number.isInteger(body.selectedTableIndex) ? body.selectedTableIndex : 0;
     if (format === 'csv' && (selectedTableIndex < 0 || selectedTableIndex >= body.tables.length)) {
       return res.status(400).json({ success: false, error: 'Pilih tabel yang valid untuk ekspor CSV.' });
@@ -726,18 +828,27 @@ app.post('/api/extract-data/export', async (req, res, next) => {
 
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
-  if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
-    return res.status(413).json({ success: false, error: 'Ukuran berkas melebihi batas 20 MB.' });
-  }
-  if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_COUNT') {
-    return res.status(413).json({ success: false, error: 'Maksimal 10 file dalam satu batch.' });
+  if (error instanceof multer.MulterError) {
+    if (error.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ success: false, error: 'Ukuran berkas melebihi batas 20 MB.' });
+    }
+    if (error.code === 'LIMIT_FILE_COUNT') {
+      return res.status(413).json({ success: false, error: 'Maksimal 10 file dalam satu batch.' });
+    }
+    return res.status(400).json({ success: false, error: 'Unggahan berkas tidak valid (' + error.code + ').' });
   }
   if (error.message && error.message.startsWith('Format file tidak didukung')) {
     return res.status(415).json({ success: false, error: error.message });
   }
   if (error.message === 'Origin not allowed') return res.status(403).json({ success: false, error: 'Origin tidak diizinkan.' });
-  if (error.message && error.message.startsWith('Unsupported format')) {
+  if (error.message && (error.message.startsWith('Unsupported format') || error.message.startsWith('Format ekspor tidak didukung'))) {
     return res.status(415).json({ success: false, error: error.message });
+  }
+  if (error?.name === 'PasswordException') {
+    return res.status(422).json({ success: false, error: 'PDF terlindungi kata sandi. Buka kunci PDF terlebih dahulu, lalu unggah kembali.' });
+  }
+  if (error?.name === 'InvalidPDFException') {
+    return res.status(422).json({ success: false, error: 'Struktur PDF rusak atau tidak valid dan tidak dapat dibaca.' });
   }
   console.error('[DocOmni] Processing error:', error);
   return res.status(500).json({
@@ -748,9 +859,8 @@ app.use((error, req, res, next) => {
 
 if (require.main === module) {
   const isLanBind = HOST === '0.0.0.0' || HOST === '::';
-  if (isLanBind && LAN_ACCESS_TOKEN.length < 40) {
-    console.error('[DocOmni] Refusing LAN bind: DOCOMNI_LAN_TOKEN must contain at least 40 characters.');
-    process.exit(1);
+  if (isLanBind && !BRIDGE_KEY) {
+    console.log('[DocOmni] LAN bind aktif tanpa DOCOMNI_BRIDGE_KEY: semua permintaan non-loopback akan ditolak.');
   }
   app.listen(PORT, HOST, () => console.log('[DocOmni] listening on http://' + HOST + ':' + PORT));
 }

@@ -107,7 +107,7 @@ The conversion screen can generate real PDF, DOCX, XLSX, and PPTX files from ext
 - Maximum upload size: 20 MB per file.
 - Uploads use in-memory Multer storage.
 - Server binds to 127.0.0.1 by default; do not expose it directly to the internet.
-- CORS accepts loopback origins and the deployed instance's own origin; use `ALLOWED_ORIGINS` for additional cross-origin frontends.
+- CORS accepts same-origin requests (including LAN clients that load the UI from this server) and any origins listed in `ALLOWED_ORIGINS`; other localhost ports are rejected.
 - Export requests are limited to 30 tables and 150,000 cells in total.
 - Password-protected PDFs are not handled with a password prompt yet.
 - No user accounts, cloud storage, multi-user isolation, or remote deployment are configured.
@@ -148,13 +148,13 @@ DocOmni now keeps three separate outcomes explicit:
 - **Extract Text** prioritizes speed and returns the recognized text/transcript. It is not a promise to reconstruct layout.
 - **Extract Data** identifies tables and structured datasets. It exports detected columns/cells to XLSX/CSV/JSON. Financial fields with uncertain evidence remain marked for review.
 - **Convert Format** offers two modes:
-  - **Preserve Layout**: for PDF and image sources, render each page and place it as a full-page image in DOCX or a full-page slide in PPTX. The original PDF can be copied byte-for-byte to PDF. This preserves visual appearance, not individually editable text.
+  - **Preserve Layout**: for PDF sources, the text/tables/vector rules are reconstructed into editable DOCX or PPTX elements (paragraphs, headings, tables); scanned pages are OCR-reconstructed and a page that cannot be reconstructed aborts the conversion instead of being pasted as an image. Images are embedded as a full-page picture in DOCX/PPTX or as a page in PDF. PDF→PDF and same-format requests copy the original bytes. DOCX/XLSX→PDF uses local Microsoft Word/Excel on Windows (Excel also has a built-in local renderer). This preserves layout far better than plain reflow, but it is not pixel-identical and complex graphics/decorations are not reproduced.
   - **Editable Content**: extract/reconstruct text and basic structure in the target format. Complex layout, exact fonts, image anchors, headers/footers, formulas and page breaks can differ; the API response includes a warning.
-  - For XLSX targets, DocOmni uses structured table/dataset extraction rather than placing the whole transcript into a single text column.
+  - For XLSX targets in Convert, the whole document is written to ONE worksheet (document workbook). One-sheet-per-table datasets belong to Extract Data.
   - When source and target formats match, the original file is copied unchanged.
-- Visual-preserving cross-format conversion from DOCX/XLSX/PPTX sources is **not enabled in this local build**. Office-native rendering was tested but did not complete reliably in the headless automation session; the application does not claim identical layout for those routes. Use Editable Content for a content reconstruction or select the same source format for an exact copy.
+- Visual-preserving DOCX/XLSX→PDF requires Microsoft Word/Excel on Windows; on Linux/Docker those routes return a clear error, and XLSX→PDF uses the built-in renderer. Use Editable Content or the same source format for an exact copy when Office is unavailable.
 
-PDF page rendering uses PDF.js and @napi-rs/canvas. Visual conversion is limited to 40 rendered pages per document by default to control memory. PDF scan OCR runs page-by-page and has its own scan-page cap. Layout-preserving Word/PowerPoint outputs use page images; text inside those images is not individually editable/searchable.
+PDF page rendering uses PDF.js and @napi-rs/canvas. Layout reconstruction is limited to 40 rendered pages per document by default to control memory. PDF scan OCR runs page-by-page and has its own scan-page cap. Page-image fallback is used only for image sources; editable Word/PowerPoint outputs for PDF sources contain real text and tables.
 
 ## Universal OCR R&D
 
@@ -201,4 +201,6 @@ The rule-based first version covers bank statements/rekening koran, invoices/fak
 
 ## LAN processing node
 
-DocOmni can run as a Windows LAN processing node so browser clients on a trusted local network use one selected computer for OCR and conversion. AA is currently configured as the initial low-resource node; run one heavy OCR/conversion job at a time. Setup, access-key, firewall, and autostart instructions are in [DOCOMNI_LAN_SETUP.md](DOCOMNI_LAN_SETUP.md). The node binds to all interfaces only when a strong local access token is configured; remote API calls require that token. Keep the Windows network profile Private only on trusted networks and never expose port 3000 to the public internet.
+DocOmni can run as a Windows LAN processing node so browser clients on a trusted local network use one selected computer for OCR and conversion. AA is currently configured as the initial low-resource node; run one heavy OCR/conversion job at a time. Setup, firewall, autostart, and bridge-key instructions are in [DOCOMNI_LAN_SETUP.md](DOCOMNI_LAN_SETUP.md). The node binds to all interfaces but accepts non-loopback clients only after they present a key embedded in the Android bridge APK and redeem the resulting one-time token for a signed session cookie; devices without the APK receive 403. Keep the Windows network profile Private only on trusted networks and never expose port 3000 to the public internet.
+
+On Windows, DocOmni starts 5 minutes after user logon and stays in the system tray (double-click to open, right-click for status/exit). For manual activation, double-click `Jalankan DocOmni.vbs` in the project root — no terminal, directory change, or typed command needed. Run `powershell -ExecutionPolicy Bypass -File .\scripts\install-win-app.ps1` once to register DocOmni in the Windows Start Menu; after that, search for "DocOmni" with Windows + S to launch it.

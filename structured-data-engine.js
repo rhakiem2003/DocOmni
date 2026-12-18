@@ -67,17 +67,32 @@ function sanitizeOcrNumericCell(value, options = {}) {
     .replace(/^\p{Sc}\s*/u, '')
     .replace(/\s*(?:IDR|USD|EUR|SGD|AUD|MYR|JPY|CNY)$/i, '')
     .replace(/\s*\p{Sc}$/u, '');
-  // During column inference, reject ordinary prose. Once a column is confirmed numeric,
-  // apply OCR character cleanup to the complete cell before storing it.
-  const numericGlyphOnly = /^[SOle0-9.,()\-\s]+$/.test(source);
-  if (options.numericColumn !== true && !numericGlyphOnly) {
+  const isPlainNumeric = token => /^(?:-?\d[\d.,]*|\(\d[\d.,]*\))$/.test(token);
+  const isGlyphToken = token => /^[SOle0-9.,()\-]+$/.test(token) && !/^\d+(?:[.,]\d+)?e[+-]?\d+$/i.test(token);
+  const tokens = source.split(/\s+/).filter(Boolean);
+  // OCR digit repair (S->5, O->0, l->1, e->3) is only safe on tokens made of
+  // glyph-ambiguous characters and digits. Inside a confirmed numeric column a
+  // label prefix may precede them ("AMOUNT S.000", "80 000"). Ordinary words
+  // such as "Sale" and scientific notation such as "1e3" must stay text and be
+  // flagged for review instead of being silently converted into a number.
+  const numericTokens = tokens.filter(token => isPlainNumeric(token) || isGlyphToken(token));
+  const candidate = options.numericColumn === true
+    ? numericTokens.join('')
+    : (tokens.length === 1 && numericTokens.length === 1 ? numericTokens[0] : '');
+  if (!candidate) {
     return { original, text: original, number: null, changed: false };
   }
-  const mapped = source.replace(/S/g, '5').replace(/O/g, '0').replace(/l/g, '1').replace(/e/g, '3');
-  const sanitized = mapped.replace(/[^0-9.,()\-]/g, '');
+  const sanitized = numericTokens.every(isPlainNumeric)
+    ? candidate
+    : candidate.replace(/S/g, '5').replace(/O/g, '0').replace(/l/g, '1').replace(/e/g, '3').replace(/[^0-9.,()\-]/g, '');
   const validShape = /^(?:-?\d[\d.,]*|\(\d[\d.,]*\))$/.test(sanitized);
   const number = validShape ? parseOcrNumber(sanitized) : null;
-  return { original, text: sanitized, number: Number.isFinite(number) ? number : null, changed: sanitized !== original };
+  return {
+    original,
+    text: number == null ? original : sanitized,
+    number: Number.isFinite(number) ? number : null,
+    changed: number != null && sanitized !== original
+  };
 }
 function inferNumericColumns(headers, rows) {
   const width = Math.max(headers?.length || 0, ...((rows || []).map(row => row?.length || 0)), 0);
@@ -607,7 +622,7 @@ function detectReceiptTablesFromText(text) {
   const items = [];
   const totals = [];
   const otherAmounts = [];
-  const amountPattern = /^(.*?)[ ]+([â‚¬Â£$]?[ ]*[0-9][0-9.,]*)[ ]*$/;
+  const amountPattern = /^(.*?)[ ]+([€£$]?[ ]*[0-9][0-9.,]*)[ ]*$/;
   for (const rawLine of String(text || '').split('\n')) {
     const line = rawLine.trim();
     if (!line) continue;
@@ -745,13 +760,12 @@ async function extractStructuredData(input, fileName, options = {}) {
     if (!tables.length) {
       const extracted = await extractDocumentText(buffer, sourceName);
       textLength = extracted.characterCount;
-    classificationText = extracted.text || extracted.rawText || classificationText;
-      classificationText = extracted.text || classificationText;
+      classificationText = extracted.text || extracted.rawText || classificationText;
       tables = detectTablesFromText(extracted.text, 'docx');
     }
   } else if (extension === '.pptx') {
     const rawTables = extractPptxTables(buffer);
-    tables = rawTables.map((item, index) => buildDatasetTable('Slide ' + item.slide + ' Â· Table ' + (index + 1), item.rows, {
+    tables = rawTables.map((item, index) => buildDatasetTable('Slide ' + item.slide + ' · Table ' + (index + 1), item.rows, {
       index: index + 1, extractionMethod: 'pptx-native-table', confidence: null, reviewRequired: false
     })).filter(Boolean);
     extractionMethod = 'pptx-native-table';
@@ -828,7 +842,7 @@ async function extractStructuredData(input, fileName, options = {}) {
       warnings.push('Mode OCR cepat tidak menjalankan PaddleOCR. Struktur atau kualitas bacaan belum cukup kuat; aktifkan Mode OCR mendalam untuk pembacaan lanjutan sebelum memakai data ini.');
     }
     if (!tables.length) warnings.push('OCR berhasil membaca teks, tetapi tidak menemukan struktur tabel yang cukup meyakinkan.');
-    warnings.push('Preprocessing: ' + (ocr.preprocessing?.selectedVariant || 'original') + '; deskew ' + (ocr.preprocessing?.deskewDegrees ?? 0) + 'Â°; perspektif ' + (ocr.preprocessing?.perspectiveCorrected ? 'dikoreksi' : 'tidak dikoreksi') + '.');
+    warnings.push('Preprocessing: ' + (ocr.preprocessing?.selectedVariant || 'original') + '; deskew ' + (ocr.preprocessing?.deskewDegrees ?? 0) + '°; perspektif ' + (ocr.preprocessing?.perspectiveCorrected ? 'dikoreksi' : 'tidak dikoreksi') + '.');
   } else if (extension === '.pdf') {
     const pdfSpeedMode = requestedOcrMode === 'fast';
     const extracted = await extractDocumentText(buffer, sourceName, { speedMode: pdfSpeedMode });
@@ -870,7 +884,7 @@ async function extractStructuredData(input, fileName, options = {}) {
           })].filter(Boolean);
         }
         for (const table of nativeTables) {
-          if ((extracted.nativePages || []).length + extracted.ocrPages.length > 1) table.name += ' Â· P' + page.pageNumber;
+          if ((extracted.nativePages || []).length + extracted.ocrPages.length > 1) table.name += ' · P' + page.pageNumber;
           pageTables.push(table);
         }
       }
@@ -894,10 +908,10 @@ async function extractStructuredData(input, fileName, options = {}) {
         const retailTable = toRetailTable(retail, { receiptId, ocrConfidence: page.confidence });
         const retailSummary = toRetailSummaryTable(retail, { receiptId, ocrConfidence: page.confidence });
         if (retailTable) {
-          if (extracted.ocrPages.length > 1) retailTable.name += ' Â· P' + page.pageNumber;
+          if (extracted.ocrPages.length > 1) retailTable.name += ' · P' + page.pageNumber;
           pageTables.push(retailTable);
           if (retailSummary) {
-            if (extracted.ocrPages.length > 1) retailSummary.name += ' Â· P' + page.pageNumber;
+            if (extracted.ocrPages.length > 1) retailSummary.name += ' · P' + page.pageNumber;
             pageTables.push(retailSummary);
           }
           continue;
@@ -909,7 +923,7 @@ async function extractStructuredData(input, fileName, options = {}) {
             receiptId, receiptAnalysis: pageReceiptAnalysis, ocrConfidence: page.confidence
           }) : null;
         if (genericDataset) {
-          if (extracted.ocrPages.length > 1) genericDataset.name += ' Â· P' + page.pageNumber;
+          if (extracted.ocrPages.length > 1) genericDataset.name += ' · P' + page.pageNumber;
           pageTables.push(genericDataset, ...receiptTables.filter(table => table.name !== 'Receipt Items'));
           warnings.push('Halaman ' + page.pageNumber + ': item struk diekstrak menjadi dataset kandidat; periksa nama item dan nominal.');
         } else {
@@ -918,7 +932,7 @@ async function extractStructuredData(input, fileName, options = {}) {
           const detected = spatialTables.length ? spatialTables : textTables;
           if (detected.length) {
             for (const table of detected) {
-              if (extracted.ocrPages.length > 1) table.name += ' Â· P' + page.pageNumber;
+              if (extracted.ocrPages.length > 1) table.name += ' · P' + page.pageNumber;
               pageTables.push(table);
             }
           }
@@ -927,13 +941,15 @@ async function extractStructuredData(input, fileName, options = {}) {
       tables = pageTables;
       extractionMethod = (extracted.nativePages || []).length
         ? (tables.some(table => table.name.startsWith('Receipt Item Dataset')) ? 'pdf-mixed-text-and-scan-ocr' : 'pdf-mixed-text-and-scan-structured')
-        : (tables.some(table => table.name.startsWith('Receipt Item Dataset')) ? 'pdf-scan-ocr-receipt-dataset' : (tables.length ? 'pdf-scan-ocr-structured' : 'pdf-scan-ocr-text'));      if (receiptAnalysis?.warnings?.length) warnings.push(...receiptAnalysis.warnings);
+        : (tables.some(table => table.name.startsWith('Receipt Item Dataset')) ? 'pdf-scan-ocr-receipt-dataset' : (tables.length ? 'pdf-scan-ocr-structured' : 'pdf-scan-ocr-text'));
+      if (receiptAnalysis?.warnings?.length) warnings.push(...receiptAnalysis.warnings);
       if (!tables.length) warnings.push('OCR halaman PDF berhasil membaca teks, tetapi belum menemukan struktur tabel yang meyakinkan; teks mentah tetap tersedia.');
     } else {
       tables = detectTablesFromText(extracted.text, 'pdf');
       extractionMethod = 'pdf-text-position';
       if (!tables.length) warnings.push('Teks PDF terbaca, tetapi tidak ditemukan tabel yang dapat dipisahkan secara meyakinkan.');
-    }  } else {
+    }
+  } else {
     const text = buffer.toString('utf8').replace(/^\uFEFF/, '');
     textLength = text.length;
     tables = detectTablesFromText(text, extension.slice(1));
@@ -1003,13 +1019,6 @@ function safeSheetName(name, index, existing) {
   }
   existing.add(candidate.toLowerCase());
   return candidate;
-}
-
-function escapeCsvCell(value) {
-  let text = String(value == null ? '' : value);
-  if (/^[\s]*[=+\-@]/.test(text)) text = "'" + text;
-  if (/[",\r\n]/.test(text)) text = '"' + text.replace(/"/g, '""') + '"';
-  return text;
 }
 
 async function createStructuredExport(format, tables, sourceInfo = {}, selectedTableIndex = 0) {
@@ -1135,15 +1144,6 @@ async function createStructuredExport(format, tables, sourceInfo = {}, selectedT
   return { filename, mimeType, sizeBytes: buffer.length, dataBase64: buffer.toString('base64') };
 }
 
-function safeXlsxCellValue(value) {
-  if (value == null) return '';
-  if (typeof value === 'number') return Number.isFinite(value) ? value : '';
-  if (typeof value === 'boolean' || value instanceof Date) return value;
-  const text = String(value);
-  const firstNonWhitespace = text.trimStart()[0];
-  return ['=', '+', '-', '@'].includes(firstNonWhitespace) ? "'" + text : text;
-}
-
 function escapeCsvCellPlain(value) {
   const isNumericValue = typeof value === 'number' && Number.isFinite(value);
   let text = String(value == null ? '' : value);
@@ -1166,7 +1166,7 @@ function safeXlsxCellValuePlain(value) {
 module.exports = { classifyImageSource,
   SUPPORTED_DATA_INPUTS, buildDatasetTable, parseCsvText, detectTablesFromText, parseOcrTsv,
   detectOcrTables, parseOcrTsvTokens, detectReceiptTablesFromText: detectReceiptTables, extractStructuredData, createStructuredExport, extractPptxTables, extractWordTablesFromHtml,
-  buildDatasetTable, sanitizeOcrNumericCell, inferNumericColumns, validateFinancialStatementTables
+  sanitizeOcrNumericCell, inferNumericColumns, validateFinancialStatementTables
 };
 
 

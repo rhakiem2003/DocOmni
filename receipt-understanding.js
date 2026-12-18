@@ -171,25 +171,40 @@ function analyzeReceipt(text) {
   }
 
   const metadata = {};
-  const merchantLine = lines.slice(0, 8).find(line => /\bwarung\b/i.test(line)) || lines.slice(0, 8).find(line => {
-    const cleaned = line.replace(/(?:\s+\d{2,}){1,3}\s*$/, '').trim();
+  // Generic header heuristics: no brand, city or fixture name is hardcoded.
+  const headerLines = lines.slice(0, 8);
+  const stripEdgeNoise = line => String(line || '')
+    .replace(/^[\s\d.,:#*|\-\u2013\u2014]+/, '')
+    .replace(/(?:\s+\d{2,}){1,3}\s*$/, '')
+    .trim();
+  const ADDRESS_OR_LABEL_LINE = /\b(?:jl\.?|jalan|raya|street|st\.|road|rd\.|no\.?\s*\d|blok|block|table|guest|party|thank|visit|server|telp|phone|kasir|cashier|date|tanggal|time|waktu|receipt|struk|invoice)\b|@/i;
+  const merchantLine = headerLines.find(line => {
+    const cleaned = stripEdgeNoise(line);
     const words = cleaned.match(/[A-Za-z][A-Za-z'.&-]*/g) || [];
     const alpha = (cleaned.match(/[A-Za-z]/g) || []).length;
     return words.length >= 2 && words.length <= 4 && alpha / Math.max(1, cleaned.length) > 0.55 &&
-      !/\b(kemang|jakarta|selatan|raya|table|guest|party|thank|visit|server)\b/i.test(cleaned);
+      !ADDRESS_OR_LABEL_LINE.test(cleaned);
   });
   if (merchantLine) {
-    const warungStart = merchantLine.search(/\bwarung\b/i);
-    const merchantText = warungStart >= 0 ? merchantLine.slice(warungStart) : merchantLine;
-    const value = merchantText.replace(/(?:\s+\d{1,}){1,3}[.,]?\s*$/, '').trim();
-    metadata.merchant = { value, status: 'candidate', sourceText: merchantLine, note: 'Kandidat nama merchant dari area header OCR; cocokkan dengan gambar asli.' };
+    const value = stripEdgeNoise(merchantLine).replace(/(?:\s+\d{1,}){1,3}[.,]?\s*$/, '').trim();
+    if (value) {
+      metadata.merchant = { value, status: 'candidate', sourceText: merchantLine, note: 'Kandidat nama merchant dari area header OCR; cocokkan dengan gambar asli.' };
+    }
   }
-  const branchMatch = lines.slice(0, 10).join(' ').match(/@?\s*(KEMANG)\b/i);
+  const headerBlock = lines.slice(0, 10);
+  const atBranchMatch = headerBlock.join('\n').match(/@\s*([\p{L}][\p{L}'.&-]{2,})/u);
+  const addressLine = headerBlock.find(line =>
+    /\b(?:jl\.?|jalan|raya|street|st\.|road|rd\.|no\.?\s*\d|blok|block)\b/i.test(line)
+  );
+  const addressBranch = addressLine
+    ? (addressLine.replace(/^[\s\d.,:#*|\-\u2013\u2014]+/, '').match(/[\p{L}][\p{L}'.&-]{2,}/u) || [])[0]
+    : null;
+  const branchValue = atBranchMatch ? atBranchMatch[1] : addressBranch;
   const tableMatch = lines.join('\n').match(/\btable\s*#?\s*([A-Z0-9-]+)/i);
   const partyMatch = lines.join('\n').match(/\b(?:party|guests?)\s*[:#]?\s*(\d+)/i);
   const dateMatch = lines.join('\n').match(/\b(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b/);
   const timeMatch = lines.join('\n').match(/\b([01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?\b/);
-  if (branchMatch) metadata.branch = { value: branchMatch[1], status: 'observed' };
+  if (branchValue) metadata.branch = { value: branchValue, status: 'observed' };
   if (tableMatch) metadata.table = { value: tableMatch[1], status: 'observed' };
   if (partyMatch) metadata.partySize = { value: partyMatch[1], status: 'observed' };
   if (dateMatch) metadata.date = { value: dateMatch[1], status: 'observed' };
@@ -243,7 +258,7 @@ function detectReceiptTablesFromText(text) {
     // Prefer an explicitly labelled OCR-confused amount such as B.400 over
     // the numeric substring 400 that a generic amount regex would otherwise select.
     const ambiguousTaxAmount = line.match(/^(.*\b(?:tax|vat|ppn|gst|pb\s*1)\b.*?)\s+([A-Z][.,]?\s*\d[\d.,]*)\s*$/i);
-    const tokens = [...line.matchAll(/(?:[$â‚¬Â£]\s*)?-?\d[\d.,]*/g)];
+    const tokens = [...line.matchAll(/(?:[$€£]\s*)?-?\d[\d.,]*/g)];
     let match = tokens.length ? tokens[tokens.length - 1] : null;
     // A one-digit fragment after a formatted amount is commonly OCR debris (e.g. "80.000 3").
     // Prefer the preceding grouped amount only when it is unambiguously the stronger token.
@@ -254,7 +269,7 @@ function detectReceiptTablesFromText(text) {
     }
     if (!match && !ambiguousTaxAmount) continue;
     const rawLabel = (ambiguousTaxAmount ? ambiguousTaxAmount[1] : line.slice(0, match.index)).trim();
-    const amount = ambiguousTaxAmount ? ambiguousTaxAmount[2].trim() : match[0].replace(/[$â‚¬Â£]\s*/g, '');
+    const amount = ambiguousTaxAmount ? ambiguousTaxAmount[2].trim() : match[0].replace(/[$€£]\s*/g, '');
     if (!rawLabel) continue;
     const label = normalizeComponentLabel(rawLabel);
     const normalized = label.toLowerCase();
@@ -283,7 +298,8 @@ function detectReceiptTablesFromText(text) {
   const hasQuantity = items.some(row => row[0] !== '');
   const itemRows = hasQuantity
     ? [['Qty', 'Item', 'Amount'], ...items.map(row => row.slice(0, 3))]
-    : [['Item', 'Amount'], ...items.map(row => row.slice(1, 3))];  const warnings = [
+    : [['Item', 'Amount'], ...items.map(row => row.slice(1, 3))];
+  const warnings = [
     'Item diambil dari baris OCR setelah mendeteksi nominal terakhir; teks sumber lengkap tetap disimpan untuk pemeriksaan.',
     'Karakter/artefak setelah nominal tidak digunakan sebagai nama produk. Cocokkan kembali nama dan nominal dengan gambar asli.'
   ];

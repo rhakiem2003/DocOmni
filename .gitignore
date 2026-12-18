@@ -7,6 +7,7 @@ __pycache__/
 # Runtime scratch
 uploads/
 backups/
+.tools/
 test/artifacts/
 cloudflared*.log
 server-restart.log
@@ -19,7 +20,14 @@ test/live-*.js
 *.traineddata
 *.traineddata.gz
 
-# Other projects that share this working folder
+# Generated benchmark output (keep only the source PDFs and answer keys tracked)
+test/fixtures/external-pdf-benchmark/*/converted-docx*/
+test/fixtures/external-pdf-benchmark/*/word-export*/
+test/fixtures/external-pdf-benchmark/*/previews/
+test/fixtures/external-pdf-benchmark/*/stage-*-package/
+test/fixtures/external-pdf-benchmark/*/stage-*-report/
+
+# Other projects that share this working folder (moved to ../_project-lain; kept as guard)
 KASKILAT_DEV_*.md
 Upgrade_DASHCRAFT_*.md
 gahub-figma-plugin/
@@ -40,3 +48,11 @@ Thumbs.db
 
 # Local DocOmni LAN access key
 .docomni-lan-token
+
+# Android bridge build artifacts (the ready-to-install APK is intentionally kept)
+android-bridge/.gradle/
+android-bridge/app/build/
+android-bridge/build/
+android-bridge/local.properties
+android-bridge/.idea/
+android-bridge/*.iml

@@ -6,6 +6,8 @@ uploads
 backups
 .git
 .env
+.env.*
+*.local
 *.traineddata
 KASKILAT_DEV_*.md
 Upgrade_DASHCRAFT_*.md
@@ -14,3 +16,11 @@ gahub-figma-plugin.zip
 AGENTS.md
 CLAUDE.md
 test/fixtures
+test/artifacts
+# Local secrets and machine-only tooling must never enter the image
+.docomni-lan-token
+.tools
+conversion-debug
+public-live-convert.json
+ocr-loop-download-images-results.json
+*.log

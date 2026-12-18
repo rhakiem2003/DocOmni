@@ -395,6 +395,20 @@ function outputBaseName(sourceName) {
     .replace(/^_+|_+$/g, '') || 'document';
 }
 
+// Cross-platform TrueType candidates for generated PDFs. Override with
+// DOCOMNI_PDF_FONT when a document needs a specific typeface.
+const PDF_FONT_CANDIDATES = [
+  process.env.DOCOMNI_PDF_FONT,
+  'C:\\Windows\\Fonts\\arial.ttf',
+  '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+  '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
+  '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf',
+  '/Library/Fonts/Arial.ttf'
+].filter(Boolean);
+function resolvePdfFontPath() {
+  return PDF_FONT_CANDIDATES.find(candidate => nodeFs.existsSync(candidate)) || null;
+}
+
 async function createPdf(text) {
   const doc = new PDFDocument({ size: 'A4', margins: { top: 48, bottom: 48, left: 52, right: 52 } });
   const chunks = [];
@@ -403,8 +417,8 @@ async function createPdf(text) {
     doc.on('end', resolve);
     doc.on('error', reject);
   });
-  const fontPath = 'C:\\Windows\\Fonts\\arial.ttf';
-  if (nodeFs.existsSync(fontPath)) doc.font(fontPath);
+  const fontPath = resolvePdfFontPath();
+  if (fontPath) doc.font(fontPath);
   doc.fontSize(10).fillColor('#111827').text(text, { width: 490, lineGap: 3 });
   doc.end();
   await done;

@@ -2,8 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('node:os');
 
-const token = 'docomni-lan-test-token-0123456789-abcdef';
-process.env.DOCOMNI_LAN_TOKEN = token;
+process.env.DOCOMNI_BRIDGE_KEY = 'test-bridge-key-1234567890';
 const app = require('../server');
 
 function getLanAddress() {
@@ -15,7 +14,9 @@ function getLanAddress() {
   return null;
 }
 
-test('LAN API requires a valid access key while loopback remains available', async t => {
+const KEY = process.env.DOCOMNI_BRIDGE_KEY;
+
+test('APK key is required for every non-loopback request', async t => {
   const address = getLanAddress();
   if (!address) return t.skip('No active LAN IPv4 address on this test machine.');
   const server = app.listen(0, '0.0.0.0');
@@ -25,50 +26,68 @@ test('LAN API requires a valid access key while loopback remains available', asy
   });
   t.after(() => new Promise(resolve => server.close(resolve)));
   const port = server.address().port;
-  const url = 'http://' + address + ':' + port + '/api/convert';
+  const base = 'http://' + address + ':' + port;
 
-  const denied = await fetch(url, { method: 'POST' });
-  assert.equal(denied.status, 401);
+  const deniedPage = await fetch(base + '/');
+  assert.equal(deniedPage.status, 403, 'the UI must not load without the APK cookie');
+  assert.match(await deniedPage.text(), /APK DocOmni/);
 
-  const wrong = await fetch(url, { method: 'POST', headers: { 'X-DocOmni-Access-Key': 'wrong-key' } });
-  assert.equal(wrong.status, 401);
+  const deniedApi = await fetch(base + '/api/convert', { method: 'POST' });
+  assert.equal(deniedApi.status, 403);
+  assert.match((await deniedApi.json()).error, /APK DocOmni/);
 
-  const accepted = await fetch(url, { method: 'POST', headers: { 'X-DocOmni-Access-Key': token } });
-  assert.equal(accepted.status, 400);
-  assert.match((await accepted.json()).error, /Pilih satu berkas/);
+  const deniedKey = await fetch(base + '/api/bridge/token', {
+    headers: { 'x-docomni-key': 'wrong-key' }
+  });
+  assert.equal(deniedKey.status, 403, 'a wrong key must not issue a token');
+
+  const probeDenied = await fetch(base + '/api/client-check');
+  assert.equal(probeDenied.status, 403, 'probe requires the key too');
+
+  const probeAllowed = await fetch(base + '/api/client-check', {
+    headers: { 'x-docomni-key': KEY }
+  });
+  assert.equal(probeAllowed.status, 200);
+  assert.equal((await probeAllowed.json()).authorized, true);
+
+  const tokenRes = await fetch(base + '/api/bridge/token', {
+    headers: { 'x-docomni-key': KEY }
+  });
+  assert.equal(tokenRes.status, 200);
+  const token = (await tokenRes.json()).token;
+  assert.ok(token && typeof token === 'string');
+
+  const consume = await fetch(base + '/api/bridge/consume?token=' + encodeURIComponent(token), {
+    redirect: 'manual'
+  });
+  assert.equal(consume.status, 302, 'a valid token must redeem into a session');
+  const cookies = consume.headers.getSetCookie();
+  assert.equal(cookies.length, 1);
+  assert.match(cookies[0], /^docomni_grant=/);
+  assert.match(cookies[0], /HttpOnly/i);
+  const cookie = cookies[0].split(';')[0];
+
+  const replay = await fetch(base + '/api/bridge/consume?token=' + encodeURIComponent(token), {
+    redirect: 'manual'
+  });
+  assert.equal(replay.status, 401, 'a token must not be reusable');
+
+  const allowedPage = await fetch(base + '/', { headers: { cookie } });
+  assert.equal(allowedPage.status, 200, 'the redeemed cookie unlocks the UI');
+
+  const allowedApi = await fetch(base + '/api/convert', {
+    method: 'POST',
+    headers: { cookie }
+  });
+  assert.equal(allowedApi.status, 400);
+  assert.match((await allowedApi.json()).error, /Pilih satu berkas/);
+
+  const forged = await fetch(base + '/', { headers: { cookie: 'docomni_grant=forged.value' } });
+  assert.equal(forged.status, 403, 'a forged cookie must be rejected');
+
+  const health = await fetch(base + '/api/health');
+  assert.equal(health.status, 200, 'health stays open for diagnostics');
 
   const local = await fetch('http://127.0.0.1:' + port + '/api/convert', { method: 'POST' });
-  assert.equal(local.status, 400);
-
-  const pairCodeResponse = await fetch('http://127.0.0.1:' + port + '/api/lan/pair-code');
-  assert.equal(pairCodeResponse.status, 200);
-  const pairCode = await pairCodeResponse.json();
-  assert.match(pairCode.code, /^\d{6}$/);
-
-  const localStatusBefore = await fetch('http://127.0.0.1:' + port + '/api/lan/pair-status');
-  assert.equal(localStatusBefore.status, 200);
-  assert.deepEqual(await localStatusBefore.json(), { success: true, connected: false, expired: false });
-
-  const remoteStatus = await fetch('http://' + address + ':' + port + '/api/lan/pair-status');
-  assert.equal(remoteStatus.status, 403, 'pairing status must only be readable by the processing computer');
-
-  const phonePairing = await fetch('http://' + address + ':' + port + '/api/lan/pair', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code: pairCode.code })
-  });
-  assert.equal(phonePairing.status, 200);
-  const phoneAccess = await phonePairing.json();
-  assert.equal(phoneAccess.success, true);
-  assert.equal(phoneAccess.accessKey, token);
-
-  const localStatusAfter = await fetch('http://127.0.0.1:' + port + '/api/lan/pair-status');
-  assert.deepEqual(await localStatusAfter.json(), { success: true, connected: true, expired: false });
-
-  const replay = await fetch('http://' + address + ':' + port + '/api/lan/pair', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code: pairCode.code })
-  });
-  assert.equal(replay.status, 401, 'pairing code must be single use');
+  assert.equal(local.status, 400, 'the processing computer itself stays allowed');
 });

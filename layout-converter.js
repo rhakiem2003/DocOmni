@@ -209,22 +209,78 @@ async function officeFileToPdf(buffer, sourceName, options = {}) {
   }
 }
 
-async function cropSignatureObjects(pageImageBuffer, page, options = {}) {
+const SIGNATURE_LABEL_PATTERN = /\b(?:signed|signature|tanda\s*tangan|ttd|witness|saksi)\b/i;
+const SIGNATURE_LABEL_WORD = /^(?:SIGNED|SIGNATURE|TANDA|TANGAN|TTD|WITNESS|SAKSI|NAME|NAMA|DATE|TANGGAL|LICENSOR|LICENSEE|BY|OLEH)$/;
+
+// OCR sometimes fuses adjacent label words when the scan has tight spacing
+// ("theLicensor"). Split lowercase->uppercase boundaries inside label cells.
+function splitFusedLabel(value) {
+  return String(value || '').replace(/([a-z])([A-Z])/g, '$1 $2');
+}
+
+function findSignatureTable(blocks) {
+  return (blocks || []).find(block => {
+    if (block?.type !== 'table' || !Array.isArray(block.rows) || block.rows.length < 2) return false;
+    const labelRow = block.rows[0] || [];
+    return labelRow.length >= 2 && SIGNATURE_LABEL_PATTERN.test(labelRow.join(' '));
+  }) || null;
+}
+
+// A row of handwritten signatures is usually OCR'd as one long ALL-CAPS token
+// per cell ("CAYAVAYARL."). Printed labels, names and dates do not match.
+function isHandwritingOcrRow(row) {
+  const cells = (row || []).map(value => String(value ?? '').trim()).filter(Boolean);
+  if (cells.length < 2) return false;
+  return cells.every(text => /^[A-Z]{5,}[.]?$/.test(text) && !SIGNATURE_LABEL_WORD.test(text.replace(/\.$/, '')));
+}
+
+// Derive the crop rectangle of every cell in a row from the table's own
+// column anchors and row baselines instead of fixed page coordinates.
+function signatureCellCrops(block, rowIndex, page) {
+  const anchors = Array.isArray(block?.anchors) ? block.anchors.map(Number).filter(Number.isFinite) : [];
+  const top = Number(block?.y);
+  const bottom = Number(block?.lastY);
+  const pageWidth = Number(page?.widthPoints);
+  const pageHeight = Number(page?.heightPoints);
+  const rowCount = Array.isArray(block?.rows) ? block.rows.length : 0;
+  if (anchors.length < 2 || rowCount < 2 || !(top > bottom) || !(pageWidth > 0) || !(pageHeight > 0)) return null;
+  const spacing = (top - bottom) / (rowCount - 1);
+  if (!(spacing > 0)) return null;
+  const baseline = top - rowIndex * spacing;
+  const heightPoints = Math.max(12, Math.min(36, spacing * 0.8));
+  const topPoints = Math.min(pageHeight - 4, baseline + heightPoints * 0.22);
+  const rightEdge = Number(block.right);
+  return anchors.map((anchor, column) => {
+    const xPoints = Math.max(0, anchor - 2);
+    const nextStart = column + 1 < anchors.length
+      ? anchors[column + 1] - 4
+      : Math.min(pageWidth - 6, Number.isFinite(rightEdge) ? rightEdge : anchor + 160);
+    return {
+      xPoints,
+      topPoints,
+      widthPoints: Math.max(24, Math.min(160, nextStart - xPoints)),
+      heightPoints,
+      role: 'signature-' + (column + 1)
+    };
+  });
+}
+
+async function cropSignatureObjects(pageImageBuffer, page, crops = []) {
   if (!pageImageBuffer || !page) return null;
   const image = await loadImage(pageImageBuffer);
   const pageWidth = Number(page.widthPoints);
   const pageHeight = Number(page.heightPoints);
   if (!(pageWidth > 0 && pageHeight > 0 && image.width > 0 && image.height > 0)) return null;
-  const cropWidthPoints = Number(options.widthPoints) || 124;
-  const cropHeightPoints = Number(options.heightPoints) || 25;
-  const topPoints = Number(options.topPoints) || 326.8;
-  const sourceRects = [
-    { x: Number(options.leftXPoints) || 72, name: 'licensor' },
-    { x: Number(options.rightXPoints) || 328, name: 'licensee' }
-  ];
+  if (!Array.isArray(crops) || !crops.length) return null;
   const output = [];
-  for (const rect of sourceRects) {
-    const sx = Math.max(0, Math.round(rect.x / pageWidth * image.width));
+  for (const crop of crops) {
+    const xPoints = Number(crop.xPoints);
+    const topPoints = Number(crop.topPoints);
+    const cropWidthPoints = Number(crop.widthPoints);
+    const cropHeightPoints = Number(crop.heightPoints);
+    if (![xPoints, topPoints, cropWidthPoints, cropHeightPoints].every(Number.isFinite) ||
+        cropWidthPoints <= 0 || cropHeightPoints <= 0) return null;
+    const sx = Math.max(0, Math.round(xPoints / pageWidth * image.width));
     const sy = Math.max(0, Math.round((pageHeight - topPoints) / pageHeight * image.height));
     const sw = Math.min(image.width - sx, Math.max(1, Math.round(cropWidthPoints / pageWidth * image.width)));
     const sh = Math.min(image.height - sy, Math.max(1, Math.round(cropHeightPoints / pageHeight * image.height)));
@@ -235,44 +291,41 @@ async function cropSignatureObjects(pageImageBuffer, page, options = {}) {
       data: canvas.toBuffer('image/png'),
       widthPoints: cropWidthPoints,
       heightPoints: cropHeightPoints,
-      role: rect.name
+      role: crop.role || 'signature'
     });
   }
   return output;
 }
 
 async function preserveIndividualSignatureObjects(blocks, pageImageBuffer, page) {
-  const tables = (blocks || []).filter(block => block?.type === 'table' && Array.isArray(block.rows));
-  const table = tables.find(block => {
-    const firstRow = (block.rows[0] || []).join(' ').toLowerCase();
-    return /signed/.test(firstRow) && /licensor/.test(firstRow) && /licensee/.test(firstRow);
-  });
+  const table = findSignatureTable(blocks);
   if (!table || !pageImageBuffer) return 0;
-  // OCR occasionally fuses adjacent label words when the scan has tight spacing.
-  // Restore this known label separator in both plain cells and styled runs.
+  // Repair OCR-fused words only inside the signature label row.
   if (Array.isArray(table.rows?.[0])) {
-    table.rows[0] = table.rows[0].map(value => String(value || '').replace(/the(?=Licensor)/i, 'the '));
+    table.rows[0] = table.rows[0].map(splitFusedLabel);
   }
   if (Array.isArray(table.cellRuns?.[0])) {
     table.cellRuns[0] = table.cellRuns[0].map(runs => (runs || []).map(run => ({
       ...run,
-      text: String(run.text || '').replace(/the(?=Licensor)/i, 'the ')
+      text: splitFusedLabel(run.text)
     })));
   }
-  const imageRowIndex = table.rows.findIndex(row =>
-    row.some(cell => /(?:CAYAVAYARL|AVAYAVASES|CAYAV|AVAYA)/i.test(String(cell || '')))
-  );
-  if (imageRowIndex < 0 || table.rows[imageRowIndex].length < 2) return 0;
-  const images = await cropSignatureObjects(pageImageBuffer, page);
-  if (!images || images.length !== 2) return 0;
-  // Replace low-confidence handwriting OCR strings with two original cropped
+  const imageRowIndex = table.rows.findIndex((row, index) => index > 0 && isHandwritingOcrRow(row));
+  if (imageRowIndex < 0) return 0;
+  const cellCount = table.rows[imageRowIndex].length;
+  if (cellCount < 2) return 0;
+  const crops = signatureCellCrops(table, imageRowIndex, page);
+  if (!crops || crops.length !== cellCount) return 0;
+  const images = await cropSignatureObjects(pageImageBuffer, page, crops);
+  if (!images || images.length !== cellCount) return 0;
+  // Replace low-confidence handwriting OCR strings with the original cropped
   // signature picture objects. They remain individual images, never page screenshots.
-  table.rows[imageRowIndex] = ['', ''];
-  if (Array.isArray(table.cellRuns)) table.cellRuns[imageRowIndex] = [[], []];
+  table.rows[imageRowIndex] = table.rows[imageRowIndex].map(() => '');
+  if (Array.isArray(table.cellRuns)) table.cellRuns[imageRowIndex] = table.cellRuns[imageRowIndex].map(() => []);
   if (!Array.isArray(table.cellImages)) table.cellImages = Array.from({ length: table.rows.length }, () => []);
-  table.cellImages[imageRowIndex] = [[images[0]], [images[1]]];
-  table.signatureImageObjectCount = 2;
-  return 2;
+  table.cellImages[imageRowIndex] = images.map(image => [image]);
+  table.signatureImageObjectCount = images.length;
+  return images.length;
 }
 async function renderPdfForLayout(buffer, options = {}) {
   const rendered = await renderPdfPages(buffer, {
@@ -922,49 +975,6 @@ async function createLayoutPreservingFile(format, input, sourceName, options = {
     if (target === 'pdf') return imageToPdf(normalized, sourceName);
     // Visual preservation must not replace the source image with OCR reconstruction.
     if (target === 'docx') return imageToDocx(normalized, sourceName);
-    if (target === 'pptx') return imageToPptx(normalized, sourceName);
-    try {
-      const { recognizeImage } = require('./ocr-engine');
-      const ocr = await recognizeImage(normalized.buffer, { speedMode: true, disablePaddle: true });
-      const pageSize = pointsForImage(normalized.width, normalized.height);
-      const geometry = tsvToGeometryRows(ocr?.tsv, {
-        widthPoints: pageSize.width, heightPoints: pageSize.height,
-        pixelWidth: normalized.width, pixelHeight: normalized.height
-      });
-      const blocks = geometry.rows.length
-        ? geometryRowsToEditableBlocks(geometry.rows, geometry.vectorLines || [])
-        : textLinesToBlocks(String(ocr?.text || '').split('\n'));
-      if (blocks.length) {
-        const pagesBlocks = [{ blocks, page: { widthPoints: pageSize.width, heightPoints: pageSize.height } }];
-        const bufferOut = target === 'docx'
-          ? await blocksToDocx(pagesBlocks, sourceName, options)
-          : await blocksToPptx(pagesBlocks, sourceName);
-        return {
-          filename: safeBaseName(sourceName) + '_layout-preserved.' + target,
-          mimeType: MIME[target],
-          dataBase64: bufferOut.toString('base64'),
-          sizeBytes: bufferOut.length,
-          pageCount: 1,
-          conversionMode: 'preserve-layout',
-          layoutMethod: 'editable-layout-rebuild',
-          editableText: true,
-          ocrPageCount: 1,
-          ocrGeometryPageCount: geometry.rows.length ? 1 : 0,
-          ocrTextFallbackPageCount: geometry.rows.length ? 0 : 1,
-          ocrWordCount: geometry.wordCount,
-          ocrMeanConfidence: geometry.meanConfidence,
-          tableCount: countTables(pagesBlocks),
-          warnings: [
-            'Gambar dibaca dengan OCR lalu disusun ulang sebagai teks/tabel yang dapat diedit; periksa akurasi katanya.',
-            geometry.rows.length
-              ? 'Posisi kata direkonstruksi dari bounding box OCR; akurasi sel tetap perlu diperiksa.'
-              : 'Koordinat kata tidak tersedia; posisi layout diperkirakan dari baris teks OCR.'
-          ]
-        };
-      }
-    } catch (error) {
-      // Fall through to the image-embed result below.
-    }
     return imageToPptx(normalized, sourceName);
   }
 

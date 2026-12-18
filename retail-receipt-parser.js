@@ -191,15 +191,6 @@ function parseReceiptAmount(value) {
   return Number.isFinite(number) ? number : null;
 }
 
-function numericValue(text) {
-  const source = String(text || '').trim();
-  if (!source || /[A-Za-z%]/.test(source) || !/^-?\d(?:[\d.,]*\d)?$/.test(source)) return null;
-  const raw = source;
-  const value = parseReceiptAmount(raw);
-  return value == null ? null : { raw, value };
-}
-
-
 function parseRetailPaymentSummary(text) {
   const rows = String(text || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   const observed = [];

@@ -4,7 +4,7 @@ Status: architecture and feasibility baseline, 2026-11-29.
 
 ## Product objective
 
-Build an **independent universal printed-document OCR and document-intelligence engine**. It must handle documents across general office, education, administration, finance, law, logistics, science, retail, and personal workflowsâ€”not only Indonesian business paperwork.
+Build an **independent universal printed-document OCR and document-intelligence engine**. It must handle documents across general office, education, administration, finance, law, logistics, science, retail, and personal workflows—not only Indonesian business paperwork.
 
 Supported document families must include:
 - Articles, essays, research papers, books, manuals and technical reports.
@@ -41,7 +41,7 @@ Each stratum must contain digital-origin renders, real scans/photos, varied temp
 
 ## Conversion is a separate product capability
 
-OCR answers â€œwhat is on the pageâ€; conversion answers â€œhow do I reproduce or transform the documentâ€. Keep these pipelines separate but connected through a shared page/layout representation.
+OCR answers “what is on the page”; conversion answers “how do I reproduce or transform the document”. Keep these pipelines separate but connected through a shared page/layout representation.
 
 Conversion modes:
 1. **Preserve visual layout**: render each source page and reproduce it as a page image or slide where editable reconstruction is unavailable. This is visually faithful, but text inside the page is not individually editable.
@@ -49,7 +49,7 @@ Conversion modes:
 3. **Structured data conversion**: for spreadsheet targets, extract detected tables and typed values instead of putting every line into one text column.
 4. **Original copy**: when input and target formats match, return the original bytes unchanged.
 
-The long-term editable path uses source polygons, region types, reading order, table-cell relations, page dimensions, margins, styles, image anchors, headers/footers and section breaks. Never label a full-page image in DOCX/PPTX as editable text. Never state â€œlayout preservedâ€ for a plain-text reflow output.
+The long-term editable path uses source polygons, region types, reading order, table-cell relations, page dimensions, margins, styles, image anchors, headers/footers and section breaks. Never label a full-page image in DOCX/PPTX as editable text. Never state “layout preserved” for a plain-text reflow output.
 ## Important distinction
 
 The current `ocr-engine.js` + Tesseract + OpenCV work is a baseline/preprocessing path. It is not a new OCR model and must never be described as better than PaddleOCR. Keep it available as a baseline while the independent model is developed.
@@ -99,7 +99,7 @@ Do not install a large VLM on the current desktop. First benchmark CPU-capable r
 | Candidate | Role to evaluate | Resource profile / published capability | Licensing gate |
 |---|---|---|---|
 | Tesseract 5 | Existing CPU baseline for clean printed text and fast screenshots | CPU; keep as a fast/reference baseline | Apache-2.0 |
-| PaddleOCR PP-OCRv6 tiny/small/medium | Lightweight detector + recognizer baseline for printed text | Official project describes 1.5Mâ€“34.5M parameter tiers and 50-language coverage; measure actual Windows CPU throughput locally | PaddleOCR repository Apache-2.0; verify each model package |
+| PaddleOCR PP-OCRv6 tiny/small/medium | Lightweight detector + recognizer baseline for printed text | Official project describes 1.5M–34.5M parameter tiers and 50-language coverage; measure actual Windows CPU throughput locally | PaddleOCR repository Apache-2.0; verify each model package |
 | PaddleOCR-VL 1.5/1.6 | High-accuracy document parsing: text, tables, formulas, charts, layout and reading order | 0.9B-class VLM; project documentation describes broad multilingual document parsing; GPU/remote benchmark first | Repository Apache-2.0; verify the exact model card/weights before redistribution |
 | GLM-OCR | Independent high-accuracy OCR/layout candidate | 0.9B-class model; published pipeline includes layout analysis plus region recognition and returns Markdown/structured output | Code Apache-2.0; model MIT; PP-DocLayout-V3 component has its own Apache-2.0 terms |
 | Surya 2.5 | Independent comparison for multilingual detection, reading order and tables | 689M-class OCR/layout model; public project reports 90+ language evaluation; benchmark on a supported inference backend | Code Apache-2.0, but current model weights use a modified AI Pubs Open Rail-M license. Do not assume unrestricted commercial use |

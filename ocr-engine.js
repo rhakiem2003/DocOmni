@@ -493,13 +493,17 @@ async function refineReceiptItemLines(worker, candidateResult, baseText, origina
     }
   };
 }
+// Generic merchant vocabulary (Indonesian + English). No brand, street or
+// city from a specific test fixture is listed here.
+const MERCHANT_VOCABULARY = /\b(?:warung|cafe|caf[eé]|restaurant|resto|kitchen|diner|bistro|bakery|coffee|shop|store|mart|market|toko|apotek|pharmacy|hotel|laundry|salon|bar|grill|house|corner)\b/i;
+const RECEIPT_LABEL_VOCABULARY = /\b(?:subtotal|total|tax|ppn|serv|service|guest|table|thank|visit|receipt|struk|kasir|cashier|invoice|date|tanggal|time|waktu|telp|phone)\b/i;
 function receiptStructureScore(text, confidence) {
   const lines = normalizeOcrText(text).split('\n').map(line => line.trim()).filter(Boolean);
   const itemLines = lines.filter(line => /^(?:\d{1,2}\s+)?[A-Za-z][A-Za-z '&().-]{2,}\s+\d[\d.,]*$/.test(line));
   const amountLines = lines.filter(line => /\d[\d.,]*\s*$/.test(line));
   const keywords = ['subtotal', 'total', 'tax', 'ppn', 'pb 1', 'serv', 'service', 'guest', 'table', 'gratuity', 'thank you'];
   const keywordHits = keywords.filter(word => text.toLowerCase().includes(word)).length;
-  const hasMerchant = /\b(?:warung|cafe|café|restaurant|pasta|grand lux)\b/i.test(text);
+  const hasMerchant = MERCHANT_VOCABULARY.test(text);
   const hasTable = /\btable\s*#?\s*[a-z0-9-]+/i.test(text);
   const hasDate = /\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/.test(text);
   // A receipt candidate must preserve the payment summary, not merely produce many words.
@@ -516,7 +520,7 @@ function receiptStructureScore(text, confidence) {
     const alpha = (line.match(/[A-Za-z]/g) || []).length;
     const tokens = line.split(/\s+/).filter(Boolean);
     return line.length > 24 && alpha / line.length > 0.78 && tokens.length >= 5 &&
-      !/\b(?:subtotal|total|tax|ppn|serv|service|guest|table|thank|visit|warung|pasta|coffee|roosevelt|field|jakarta|kemang)\b/i.test(line);
+      !RECEIPT_LABEL_VOCABULARY.test(line) && !MERCHANT_VOCABULARY.test(line);
   }).length;
   const foreignScriptNoiseLines = lines.filter(line => /[㐀-鿿]/.test(line) && (line.match(/[A-Za-z]/g) || []).length < 2).length;
   const structure = Math.min(18, itemLines.length * 3.5) + Math.min(12, amountLines.length * 1.4) +

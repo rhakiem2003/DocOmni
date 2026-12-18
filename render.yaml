@@ -4,7 +4,9 @@ services:
     plan: free
     runtime: node
     repo: https://github.com/rhakiem2003/DocOmni.git
-    branch: main
+    # The active development branch carries the current OCR/layout code; main is
+    # four commits behind. Switch this back to "main" after merging the branch.
+    branch: review/ocr-complementary-layout-20261205
     buildCommand: npm ci --omit=dev
     startCommand: node server.js
     healthCheckPath: /api/health
