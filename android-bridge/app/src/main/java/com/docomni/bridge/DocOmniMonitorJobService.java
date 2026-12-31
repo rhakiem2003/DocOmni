@@ -22,7 +22,7 @@ public class DocOmniMonitorJobService extends JobService {
     static final String KEY_FAILURES = "failures";
 
     private static final String TAG = "DocOmniBridge";
-    private static final String TAILNET_URL = "http://100.90.88.36:3000";
+    private static final String TAILNET_URL = Probe.TAILNET_URL;
     private static final String TAILSCALE_PACKAGE = "com.tailscale.ipn";
     private static final String ACTION_TOGGLE_VPN = "com.tailscale.ipn.TOGGLE_VPN";
     private static final int MAX_FAILURES = 2;
@@ -86,6 +86,8 @@ public class DocOmniMonitorJobService extends JobService {
                 cancel(this);
             } else if (!healthy) {
                 Log.d(TAG, "DocOmni belum merespons; percobaan " + failures + " dari " + MAX_FAILURES);
+            } else {
+                AppUpdater.checkAndNotify(this, TAILNET_URL);
             }
             finish(params);
         }, "docomni-monitor").start();

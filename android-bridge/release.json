@@ -1,0 +1,9 @@
+{
+  "versionCode": 4,
+  "versionName": "1.3",
+  "filename": "DocOmniBridge.apk",
+  "sha256": "5b906a4a54df9eaa2d0fdff7533830aae5012d8fce4bd32642aa3ce87a021131",
+  "size": 909852,
+  "notes": "Pembaruan otomatis: APK mengecek versi baru di server DocOmni, mengunduh, memverifikasi SHA-256, lalu meminta konfirmasi pemasangan.",
+  "publishedAt": "2026-12-19T05:01:24.408Z"
+}

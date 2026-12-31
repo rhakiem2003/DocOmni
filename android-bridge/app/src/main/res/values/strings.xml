@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">DocOmni</string>
+    <string name="share_target_label">DocOmni</string>
+    <string name="share_deep_target_label">DocOmni Deep</string>
+    <string name="share_result_label">Hasil DocOmni</string>
+    <string name="share_channel_name">Pemrosesan DocOmni</string>
+    <string name="share_channel_desc">Progres berkas yang dibagikan ke DocOmni</string>
+    <string name="update_channel_name">Pembaruan DocOmni</string>
+    <string name="update_channel_desc">Pemberitahuan saat versi APK DocOmni baru tersedia</string>
 </resources>
