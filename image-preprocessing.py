@@ -25,7 +25,7 @@ def variant_record(name, image, source_to_variant):
         'variantToSource': np.linalg.inv(matrix).tolist()
     }
 
-def find_document_quad(img, fast_mode=False):
+def find_document_quad(img, fast_mode=False, min_area_ratio=0.16):
     h, w = img.shape[:2]
     scale = min(1.0, 1400.0 / max(h, w))
     small = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else img
@@ -48,7 +48,7 @@ def find_document_quad(img, fast_mode=False):
         for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:contour_limit]:
             area = cv2.contourArea(contour)
             ratio_area = area / max(1, small.shape[0] * small.shape[1])
-            if ratio_area < 0.16 or ratio_area > 0.985:
+            if ratio_area < min_area_ratio or ratio_area > 0.985:
                 continue
             perimeter = cv2.arcLength(contour, True)
             for epsilon in epsilon_values:
@@ -74,18 +74,115 @@ def find_document_quad(img, fast_mode=False):
     candidates.sort(key=lambda item: item[0], reverse=True)
     return candidates[0][1]
 
-def perspective_correct(img, fast_mode=False):
-    points = find_document_quad(img, fast_mode=fast_mode)
+def perspective_correct_with_quad(img, fast_mode=False, min_area_ratio=0.16):
+    points = find_document_quad(img, fast_mode=fast_mode, min_area_ratio=min_area_ratio)
     if points is None:
-        return img, False, np.eye(3, dtype=np.float64)
+        return img, False, np.eye(3, dtype=np.float64), None
     tl, tr, br, bl = points
     width = int(max(np.linalg.norm(br - bl), np.linalg.norm(tr - tl)))
     height = int(max(np.linalg.norm(tr - br), np.linalg.norm(tl - bl)))
     if width < 160 or height < 160 or width * height > img.shape[0] * img.shape[1] * 2.5:
-        return img, False, np.eye(3, dtype=np.float64)
+        return img, False, np.eye(3, dtype=np.float64), None
     target = np.array([[0, 0], [width - 1, 0], [width - 1, height - 1], [0, height - 1]], dtype=np.float32)
     matrix = cv2.getPerspectiveTransform(np.asarray(points, dtype=np.float32), target)
-    return cv2.warpPerspective(img, matrix, (width, height), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), True, matrix
+    warped = cv2.warpPerspective(img, matrix, (width, height), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    return warped, True, matrix, points
+
+def perspective_correct(img, fast_mode=False):
+    corrected, applied, matrix, _ = perspective_correct_with_quad(img, fast_mode=fast_mode)
+    return corrected, applied, matrix
+
+def normalize_illumination_color(image, sigma_scale=18.0):
+    # Estimate the lighting field per channel on a reduced copy and divide it
+    # out. Paper becomes near-white and colour casts/shadows fade, while pen
+    # ink, stamps, and highlighters keep their colour.
+    h, w = image.shape[:2]
+    small_w = max(32, w // 4)
+    small_h = max(32, h // 4)
+    small = cv2.resize(image, (small_w, small_h), interpolation=cv2.INTER_AREA)
+    sigma = max(6.0, min(small_w, small_h) / sigma_scale)
+    background = cv2.GaussianBlur(small, (0, 0), sigmaX=sigma)
+    background = cv2.resize(background, (w, h), interpolation=cv2.INTER_CUBIC)
+    flat = cv2.divide(image, np.maximum(background, 1), scale=245)
+    return np.clip(flat, 0, 255).astype(np.uint8)
+
+def apply_scan_filter(image, filter_name):
+    if filter_name == 'original':
+        return image
+    if filter_name == 'bw':
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        gray = normalize_illumination(gray, fast_mode=False)
+        gray = cv2.bilateralFilter(gray, 7, 45, 45)
+        h, w = gray.shape[:2]
+        window = max(25, min(71, (min(h, w) // 45) | 1))
+        if window % 2 == 0:
+            window += 1
+        gray_f = gray.astype(np.float32)
+        mean = cv2.boxFilter(gray_f, cv2.CV_32F, (window, window), normalize=True)
+        sqmean = cv2.boxFilter(gray_f * gray_f, cv2.CV_32F, (window, window), normalize=True)
+        std = np.sqrt(np.maximum(sqmean - mean * mean, 0.0))
+        threshold = mean * (1.0 + 0.22 * (std / 128.0 - 1.0))
+        binary = np.where(gray_f > threshold, 255, 0).astype(np.uint8)
+        return cv2.cvtColor(binary, cv2.COLOR_GRAY2BGR)
+    if filter_name == 'gray':
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        gray = normalize_illumination(gray, fast_mode=False)
+        gray = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(gray)
+        gray = cv2.bilateralFilter(gray, 7, 40, 40)
+        blurred = cv2.GaussianBlur(gray, (0, 0), sigmaX=1.1)
+        gray = cv2.addWeighted(gray, 1.25, blurred, -0.25, 0)
+        return cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+    color = normalize_illumination_color(image)
+    lab = cv2.cvtColor(color, cv2.COLOR_BGR2LAB)
+    l_channel, a_channel, b_channel = cv2.split(lab)
+    l_channel = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(l_channel)
+    enhanced = cv2.cvtColor(cv2.merge([l_channel, a_channel, b_channel]), cv2.COLOR_LAB2BGR)
+    hsv = cv2.cvtColor(enhanced, cv2.COLOR_BGR2HSV).astype(np.float32)
+    hsv[:, :, 1] = np.clip(hsv[:, :, 1] * 1.08, 0, 255)
+    enhanced = cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR)
+    blurred = cv2.GaussianBlur(enhanced, (0, 0), sigmaX=1.1)
+    return cv2.addWeighted(enhanced, 1.22, blurred, -0.22, 0)
+
+def handle_scan(image, payload):
+    started = time.perf_counter()
+    filter_name = str(payload.get('filter') or 'auto').lower()
+    if filter_name not in ('auto', 'original', 'gray', 'bw'):
+        filter_name = 'auto'
+    original_h, original_w = image.shape[:2]
+    work = image
+    if max(work.shape[:2]) > 3000:
+        scale = 3000.0 / max(work.shape[:2])
+        work = cv2.resize(work, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    corrected, perspective, transform, points = perspective_correct_with_quad(work, fast_mode=False, min_area_ratio=0.16)
+    if not perspective:
+        corrected, perspective, transform, points = perspective_correct_with_quad(work, fast_mode=False, min_area_ratio=0.08)
+    gray_before = cv2.cvtColor(corrected, cv2.COLOR_BGR2GRAY)
+    skew = estimate_skew(gray_before, fast_mode=False)
+    corrected, rotation = rotate_bound(corrected, skew)
+    result = apply_scan_filter(corrected, filter_name)
+    h, w = result.shape[:2]
+    if max(h, w) > 2600:
+        scale = 2600.0 / max(h, w)
+        result = cv2.resize(result, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    ok, encoded = cv2.imencode('.jpg', result, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+    if not ok:
+        raise RuntimeError('Gagal menyimpan hasil scan')
+    quad = [[round(float(x), 1), round(float(y), 1)] for x, y in points] if points is not None else None
+    print(json.dumps({
+        'mode': 'scan',
+        'image': base64.b64encode(encoded.tobytes()).decode('ascii'),
+        'mime': 'image/jpeg',
+        'width': int(result.shape[1]),
+        'height': int(result.shape[0]),
+        'filter': filter_name,
+        'detected': bool(perspective),
+        'perspectiveCorrected': bool(perspective),
+        'deskewDegrees': round(float(skew), 2),
+        'quad': quad,
+        'originalWidth': int(original_w),
+        'originalHeight': int(original_h),
+        'processingMs': round((time.perf_counter() - started) * 1000, 1)
+    }), flush=True)
 
 def estimate_skew(gray, fast_mode=False):
     h, w = gray.shape[:2]
@@ -156,6 +253,9 @@ def main(payload):
     timings['decodeMs'] = round((time.perf_counter() - stage_started) * 1000, 1)
     if image is None:
         raise ValueError('Format gambar tidak dapat dibaca')
+    if payload.get('mode') == 'scan':
+        handle_scan(image, payload)
+        return
     if payload.get('mode') == 'crop-batch':
         crops = payload.get('crops') or []
         if not crops or len(crops) > 24:

@@ -147,6 +147,34 @@ async function preprocessImage(buffer, options = {}) {
   };
 }
 
+async function scanDocument(buffer, options = {}) {
+  const filter = ['auto', 'original', 'gray', 'bw'].includes(options.filter) ? options.filter : 'auto';
+  const parsed = await requestWorker({
+    mode: 'scan',
+    image: Buffer.from(buffer).toString('base64'),
+    filter
+  }, 45000);
+  if (!parsed || typeof parsed.image !== 'string' || !parsed.image) {
+    throw new Error('Output scan tidak memiliki gambar.');
+  }
+  return {
+    buffer: Buffer.from(parsed.image, 'base64'),
+    mime: parsed.mime || 'image/jpeg',
+    width: Number(parsed.width) || 0,
+    height: Number(parsed.height) || 0,
+    metadata: {
+      filter: parsed.filter || filter,
+      detected: parsed.detected === true,
+      perspectiveCorrected: parsed.perspectiveCorrected === true,
+      deskewDegrees: Number(parsed.deskewDegrees) || 0,
+      quad: Array.isArray(parsed.quad) ? parsed.quad : null,
+      originalWidth: Number(parsed.originalWidth) || 0,
+      originalHeight: Number(parsed.originalHeight) || 0,
+      processingMs: Number(parsed.processingMs) || 0
+    }
+  };
+}
+
 function cropAndScaleImages(buffer, crops) {
   const requests = Array.isArray(crops) ? crops : [];
   if (!requests.length) return Promise.resolve([]);
@@ -175,4 +203,4 @@ function getPreprocessorStatus() {
   };
 }
 
-module.exports = { preprocessImage, cropAndScaleImage, cropAndScaleImages, getPreprocessorStatus };
+module.exports = { preprocessImage, scanDocument, cropAndScaleImage, cropAndScaleImages, getPreprocessorStatus };

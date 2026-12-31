@@ -11,91 +11,217 @@
         html { color-scheme: dark; }
     </style>
 </head>
-<body class="bg-[#0f172a] text-slate-100 min-h-screen flex flex-col antialiased selection:bg-indigo-500 selection:text-white">
-
-    <!-- Astryx Header / Navbar -->
-    <header class="bg-[#1e293b]/80 backdrop-blur-md border-b border-slate-800 sticky top-0 z-50">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 h-18 flex items-center justify-between">
-            <div class="flex items-center space-x-3">
-                <div class="bg-gradient-to-br from-indigo-500 to-violet-600 text-white p-2.5 rounded-2xl shadow-lg shadow-indigo-500/20 flex items-center justify-center">
-                    <i data-lucide="layers" class="w-6 h-6"></i>
-                </div>
-                <div>
-                    <div class="flex items-center space-x-2">
-                        <span class="text-xl font-bold tracking-tight text-white">DocOmni</span>
-                        <span class="text-[10px] uppercase tracking-wider bg-indigo-500/10 text-indigo-400 font-semibold px-2 py-0.5 rounded-full border border-indigo-500/20">Lokal</span>
-                    </div>
-                    <p class="hidden sm:block text-xs text-slate-400">Ekstrak teks, ambil data, dan konversi dokumen</p>
-                </div>
+<body class="min-h-screen antialiased selection:bg-indigo-500 selection:text-white">
+<div class="app-shell">
+    <aside class="app-sidebar" aria-label="Navigasi aplikasi">
+        <div class="brand-row">
+            <div class="brand-mark">
+                <i data-lucide="layers"></i>
             </div>
-            
-            <!-- Navigation Tabs -->
-            <nav class="hidden md:flex space-x-1 bg-slate-900/60 p-1.5 rounded-2xl border border-slate-800" role="tablist" aria-label="Navigasi utama">
-                <button onclick="switchTab('extract')" id="nav-extract" role="tab" aria-selected="true" class="px-4 py-3 min-h-[44px] whitespace-nowrap rounded-xl text-xs font-semibold bg-indigo-600 text-white transition shadow-sm flex items-center space-x-2">
-                    <i data-lucide="scan" class="w-4 h-4"></i>
-                    <span>OCR Teks</span>
-                </button>
-                <button onclick="switchTab('convert')" id="nav-convert" role="tab" aria-selected="false" class="px-4 py-3 min-h-[44px] whitespace-nowrap rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/50 transition flex items-center space-x-2">
-                    <i data-lucide="refresh-cw" class="w-4 h-4"></i>
-                    <span>Konversi</span>
-                </button>
-                <button onclick="switchTab('data')" id="nav-data" role="tab" aria-selected="false" class="px-4 py-3 min-h-[44px] whitespace-nowrap rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/50 transition flex items-center space-x-2">
-                    <i data-lucide="table" class="w-4 h-4"></i>
-                    <span>Data</span>
-                </button>
-                <button onclick="switchTab('history')" id="nav-history" role="tab" aria-selected="false" class="px-4 py-3 min-h-[44px] whitespace-nowrap rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/50 transition flex items-center space-x-2">
-                    <i data-lucide="history" class="w-4 h-4"></i>
-                    <span>Riwayat</span>
-                </button>
-            </nav>
-
-            <div class="flex items-center space-x-3">
-                <span class="inline-flex items-center space-x-1.5 text-xs text-emerald-400 bg-emerald-500/10 px-2 sm:px-3 py-1 rounded-full border border-emerald-500/20 font-medium" aria-label="Layanan siap">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                    <span class="hidden sm:inline">Siap</span>
-                </span>
+            <div>
+                <div class="brand-name">DocOmni</div>
+                <span class="brand-tag">Lokal</span>
             </div>
         </div>
-        <nav class="md:hidden flex items-center gap-1 overflow-x-auto whitespace-nowrap px-4 pb-3" role="tablist" aria-label="Navigasi">
-            <button type="button" onclick="switchTab('extract')" data-mobile-nav="extract" role="tab" aria-selected="true" class="inline-flex min-h-[44px] flex-none items-center justify-center rounded-xl bg-indigo-600 text-white px-3 py-2 text-xs font-semibold">OCR Teks</button>
-            <button type="button" onclick="switchTab('convert')" data-mobile-nav="convert" role="tab" aria-selected="false" class="inline-flex min-h-[44px] flex-none items-center justify-center rounded-xl text-slate-400 px-3 py-2 text-xs font-semibold">Konversi</button>
-            <button type="button" onclick="switchTab('data')" data-mobile-nav="data" role="tab" aria-selected="false" class="inline-flex min-h-[44px] flex-none items-center justify-center rounded-xl text-slate-400 px-3 py-2 text-xs font-semibold">Data</button>
-            <button type="button" onclick="switchTab('history')" data-mobile-nav="history" role="tab" aria-selected="false" class="inline-flex min-h-[44px] flex-none items-center justify-center rounded-xl text-slate-400 px-3 py-2 text-xs font-semibold">Riwayat</button>
+
+        <nav class="app-nav" role="tablist" aria-label="Navigasi utama">
+            <button type="button" onclick="switchTab('extract')" id="nav-extract" role="tab" aria-selected="true" class="nav-item bg-indigo-600 text-white shadow-sm">
+                <i data-lucide="scan"></i><span>OCR Teks</span>
+            </button>
+            <button type="button" onclick="switchTab('scan')" id="nav-scan" role="tab" aria-selected="false" class="nav-item text-slate-400 hover:text-white hover:bg-slate-800/50">
+                <i data-lucide="camera"></i><span>Pindai</span>
+            </button>
+            <button type="button" onclick="switchTab('convert')" id="nav-convert" role="tab" aria-selected="false" class="nav-item text-slate-400 hover:text-white hover:bg-slate-800/50">
+                <i data-lucide="refresh-cw"></i><span>Konversi</span>
+            </button>
+            <button type="button" onclick="switchTab('data')" id="nav-data" role="tab" aria-selected="false" class="nav-item text-slate-400 hover:text-white hover:bg-slate-800/50">
+                <i data-lucide="table"></i><span>Ambil Data</span>
+            </button>
+            <button type="button" onclick="switchTab('history')" id="nav-history" role="tab" aria-selected="false" class="nav-item text-slate-400 hover:text-white hover:bg-slate-800/50">
+                <i data-lucide="history"></i><span>Riwayat</span>
+            </button>
         </nav>
-    </header>
+
+        <div class="sidebar-spacer"></div>
+        <div class="sidebar-note">
+            <strong class="block text-[11px] font-bold text-[color:var(--ink)]">Alur kerja</strong>
+            Pindai untuk mengambil foto dengan kamera, OCR Teks untuk membaca isi dokumen, Konversi untuk mengubah format, atau Ambil Data untuk membuat dataset dari tabel dan struk.
+        </div>
+        <div class="sidebar-status" aria-label="Layanan siap">
+            <span class="status-dot"></span>
+            <span>Layanan lokal siap</span>
+        </div>
+    </aside>
+
+    <div class="app-content">
+        <header class="app-mobile-header">
+            <div class="app-topbar">
+                <div class="flex items-center gap-2">
+                    <div class="brand-mark" style="width:32px;height:32px">
+                        <i data-lucide="layers" style="width:17px;height:17px"></i>
+                    </div>
+                    <span class="brand-name" style="font-size:15px">DocOmni</span>
+                    <span class="brand-tag">Lokal</span>
+                </div>
+                <div class="sidebar-status" style="padding:7px 9px">
+                    <span class="status-dot"></span><span>Siap</span>
+                </div>
+            </div>
+            <nav class="mobile-nav" role="tablist" aria-label="Navigasi">
+                <button type="button" onclick="switchTab('extract')" data-mobile-nav="extract" role="tab" aria-selected="true" class="mobile-nav-item bg-indigo-600 text-white">OCR Teks</button>
+                <button type="button" onclick="switchTab('scan')" data-mobile-nav="scan" role="tab" aria-selected="false" class="mobile-nav-item text-slate-400">Pindai</button>
+                <button type="button" onclick="switchTab('convert')" data-mobile-nav="convert" role="tab" aria-selected="false" class="mobile-nav-item text-slate-400">Konversi</button>
+                <button type="button" onclick="switchTab('data')" data-mobile-nav="data" role="tab" aria-selected="false" class="mobile-nav-item text-slate-400">Data</button>
+                <button type="button" onclick="switchTab('history')" data-mobile-nav="history" role="tab" aria-selected="false" class="mobile-nav-item text-slate-400">Riwayat</button>
+            </nav>
+        </header>
 
     <!-- Main Workspace Container -->
-    <main class="flex-grow max-w-7xl w-full mx-auto px-6 py-10">
+    <main class="app-main">
 
-        <!-- TAB 1: KONVERSI FORMAT -->
-        <section id="tab-convert" class="space-y-8 hidden" role="tabpanel">
-            <div class="max-w-2xl space-y-2">
-                <h1 class="text-3xl font-bold tracking-tight text-white">Konversi Dokumen</h1>
-                <p class="text-sm text-slate-400">Ubah dokumen ke PDF, Word, Excel, atau PowerPoint. Pilih hasil yang sesuai dengan kebutuhan Anda.</p>
+        <!-- TAB: PINDAI DENGAN KAMERA -->
+        <section id="tab-scan" class="hidden" role="tabpanel">
+            <div class="page-heading">
+                <h1 class="page-title">Pindai dengan Kamera</h1>
+                <p class="page-subtitle">Ambil foto dokumen langsung dari kamera, periksa pratinjaunya, lalu lanjutkan ke OCR. Kamera aktif otomatis saat perangkat yang kompatibel terdeteksi.</p>
             </div>
 
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                <!-- Dropzone & Config (2 Cols) -->
-                <div class="lg:col-span-2 space-y-6">
-                    <div id="upload-feedback-convert" class="hidden rounded-xl border px-4 py-3 text-sm" tabindex="-1" aria-live="polite"></div>
-                    <div id="dropzone-convert" class="border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-3xl p-10 text-center bg-slate-900/40 backdrop-blur-sm transition-all cursor-pointer relative group" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event, 'convert')">
-                        <input type="file" id="file-input-convert" accept=".pdf,.docx,.xlsx,.xlsm,.pptx,.csv,.tsv,.png,.jpg,.jpeg,.webp,.txt,.md" class="absolute inset-0 opacity-0 cursor-pointer" onchange="handleFileSelect(event, 'convert')" aria-label="Pilih berkas untuk dikonversi" aria-describedby="convert-upload-help upload-feedback-convert">
-                        <div class="flex flex-col items-center space-y-4">
-                            <div class="w-18 h-18 bg-indigo-500/10 text-indigo-400 rounded-2xl flex items-center justify-center border border-indigo-500/20 group-hover:scale-105 transition">
-                                <i data-lucide="upload-cloud" class="w-8 h-8"></i>
-                            </div>
-                            <div class="space-y-1">
-                                <span class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20">
-                                    <i data-lucide="upload" class="h-4 w-4"></i>Pilih berkas
-                                </span>
-                                <p class="text-sm font-medium text-slate-300">atau seret berkas ke area ini</p>
-                                <p id="convert-upload-help" class="text-xs text-slate-400">PDF, Word, Excel, PowerPoint, gambar, TXT, MD · Maks. 20 MB</p>
+            <div class="work-grid">
+                <div class="work-primary">
+                    <div id="scan-feedback" class="hidden rounded-xl border px-4 py-3 text-sm" tabindex="-1" aria-live="polite"></div>
+
+                    <div id="scan-camera-panel" class="panel panel-pad hidden">
+                        <div class="panel-head">
+                            <h2 class="panel-title flex items-center gap-2">
+                                <i data-lucide="camera" style="width:16px;height:16px;color:var(--blue)"></i>
+                                <span>Pratinjau Kamera</span>
+                            </h2>
+                            <span id="scan-camera-status" class="scan-badge">Mendeteksi kamera…</span>
+                        </div>
+                        <div class="camera-stage">
+                            <video id="scan-video" class="camera-video" autoplay playsinline muted aria-label="Pratinjau kamera langsung"></video>
+                            <div class="camera-frame" aria-hidden="true"></div>
+                        </div>
+                        <div class="camera-actions">
+                            <button type="button" id="scan-shutter" class="btn btn-primary" onclick="captureScanFrame()" disabled>
+                                <i data-lucide="camera"></i><span>Ambil Foto</span>
+                            </button>
+                            <button type="button" class="btn btn-secondary" onclick="stopScanCamera(true)">
+                                <i data-lucide="square"></i><span>Hentikan Kamera</span>
+                            </button>
+                            <label class="scan-camera-picker hidden" id="scan-camera-picker-wrap">
+                                <span class="sr-only">Pilih kamera</span>
+                                <select id="scan-camera-select" class="field-input" onchange="switchScanCamera(this.value)" aria-label="Pilih kamera"></select>
+                            </label>
+                        </div>
+                        <p class="field-help" style="margin-top:10px">Posisikan dokumen di dalam bingkai. Setelah difoto, DocOmni otomatis mendeteksi tepi dokumen, meluruskan perspektif, dan merapikan gambar. Foto tetap di perangkat ini sampai Anda menekan <strong>Gunakan untuk OCR</strong> atau mengunduhnya.</p>
+                    </div>
+
+                    <div id="scan-review-panel" class="panel panel-pad hidden">
+                        <div class="panel-head">
+                            <h2 class="panel-title flex items-center gap-2">
+                                <i data-lucide="image" style="width:16px;height:16px;color:var(--blue)"></i>
+                                <span>Hasil Scan</span>
+                            </h2>
+                            <span id="scan-review-meta" class="scan-badge"></span>
+                        </div>
+                        <div class="capture-preview-wrap">
+                            <img id="scan-capture-preview" class="capture-preview" alt="Pratinjau hasil scan dokumen">
+                            <div id="scan-processing" class="scan-processing hidden" role="status" aria-live="polite">
+                                <i data-lucide="loader-2"></i>
+                                <span>Mendeteksi dokumen &amp; merapikan…</span>
                             </div>
                         </div>
+                        <p id="scan-detect-note" class="scan-detect-note" aria-live="polite"></p>
+                        <div class="scan-filter-row" role="group" aria-label="Filter hasil scan">
+                            <span class="scan-filter-label">Filter</span>
+                            <button type="button" class="scan-filter-btn is-active" data-scan-filter="auto" onclick="applyScanFilter('auto')">Jernih</button>
+                            <button type="button" class="scan-filter-btn" data-scan-filter="original" onclick="applyScanFilter('original')">Asli</button>
+                            <button type="button" class="scan-filter-btn" data-scan-filter="gray" onclick="applyScanFilter('gray')">Abu-abu</button>
+                            <button type="button" class="scan-filter-btn" data-scan-filter="bw" onclick="applyScanFilter('bw')">Hitam-putih</button>
+                        </div>
+                        <div class="camera-actions">
+                            <button type="button" id="scan-use-button" class="btn btn-primary" onclick="useScanCapture()">
+                                <i data-lucide="scan"></i><span>Gunakan untuk OCR</span>
+                            </button>
+                            <button type="button" id="scan-download-jpg" class="btn btn-secondary" onclick="downloadScanImage()">
+                                <i data-lucide="download"></i><span>Unduh JPG</span>
+                            </button>
+                            <button type="button" id="scan-download-pdf" class="btn btn-secondary" onclick="downloadScanPdf()">
+                                <i data-lucide="file-text"></i><span>Unduh PDF</span>
+                            </button>
+                            <button type="button" id="scan-retake-button" class="btn btn-secondary" onclick="retakeScanPhoto()">
+                                <i data-lucide="rotate-ccw"></i><span>Ambil Ulang</span>
+                            </button>
+                            <button type="button" id="scan-discard-button" class="btn btn-secondary" onclick="discardScanCapture()">
+                                <i data-lucide="trash-2"></i><span>Buang</span>
+                            </button>
+                        </div>
+                        <p class="field-help" style="margin-top:10px">DocOmni otomatis mendeteksi tepi dokumen, meluruskan perspektif, dan merapikan warna. <strong>Gunakan untuk OCR</strong> membuka tab OCR Teks dengan hasil scan sudah terpilih; <strong>Unduh JPG/PDF</strong> menyimpan dokumen siap pakai.</p>
+                    </div>
+
+                    <div id="scan-fallback-panel" class="panel panel-pad hidden">
+                        <div class="panel-head">
+                            <h2 class="panel-title flex items-center gap-2">
+                                <i data-lucide="camera-off" style="width:16px;height:16px;color:var(--amber)"></i>
+                                <span>Ambil Foto Tanpa Pratinjau Langsung</span>
+                            </h2>
+                        </div>
+                        <p id="scan-fallback-reason" class="panel-note" style="margin-bottom:14px"></p>
+                        <div class="camera-actions">
+                            <label class="btn btn-primary" for="scan-camera-input">
+                                <i data-lucide="camera"></i><span>Ambil dengan Kamera Perangkat</span>
+                            </label>
+                            <input type="file" id="scan-camera-input" accept="image/*" capture="environment" class="sr-only" onchange="handleScanFallbackFile(event)">
+                            <label class="btn btn-secondary" for="scan-gallery-input">
+                                <i data-lucide="image"></i><span>Pilih dari Galeri</span>
+                            </label>
+                            <input type="file" id="scan-gallery-input" accept="image/*" class="sr-only" onchange="handleScanFallbackFile(event)">
+                            <button type="button" id="scan-retry-button" class="btn btn-secondary" onclick="retryScanCamera()">
+                                <i data-lucide="refresh-cw"></i><span>Coba Nyalakan Kamera</span>
+                            </button>
+                        </div>
+                        <p class="field-help" style="margin-top:10px">Fallback ini tetap berfungsi di koneksi HTTP LAN/Tailscale maupun di perangkat tanpa kamera.</p>
+                    </div>
+                </div>
+
+                <div class="work-aside">
+                    <div class="panel panel-pad">
+                        <h3 class="panel-title flex items-center gap-2">
+                            <i data-lucide="shield-check" style="width:16px;height:16px;color:var(--blue)"></i>
+                            <span>Kamera &amp; privasi</span>
+                        </h3>
+                        <p class="panel-note" style="margin-top:10px">Pratinjau kamera langsung memerlukan koneksi aman (HTTPS atau localhost). Di HTTP LAN/Tailscale, gunakan kamera bawaan perangkat sebagai fallback. Kamera dimatikan otomatis saat Anda berpindah tab.</p>
+                        <p class="panel-note" style="margin-top:8px">Setiap foto diproses lokal di komputer DocOmni: tepi dokumen dideteksi, perspektif diluruskan, lalu warna dan pencahayaan dirapikan sebelum ditampilkan.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 1: KONVERSI FORMAT -->
+        <section id="tab-convert" class="hidden" role="tabpanel">
+            <div class="page-heading">
+                <h1 class="page-title">Konversi Dokumen</h1>
+                <p class="page-subtitle">Ubah dokumen ke PDF, Word, Excel, atau PowerPoint. Pilih hasil yang sesuai dengan kebutuhan Anda.</p>
+            </div>
+
+            <div class="work-grid">
+                <!-- Dropzone & Config -->
+                <div class="work-primary">
+                    <div id="upload-feedback-convert" class="hidden rounded-xl border px-4 py-3 text-sm" tabindex="-1" aria-live="polite"></div>
+                    <div id="dropzone-convert" class="dropzone" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event, 'convert')">
+                        <input type="file" id="file-input-convert" accept=".pdf,.docx,.xlsx,.xlsm,.pptx,.csv,.tsv,.png,.jpg,.jpeg,.webp,.txt,.md" class="absolute inset-0 opacity-0 cursor-pointer" onchange="handleFileSelect(event, 'convert')" aria-label="Pilih berkas untuk dikonversi" aria-describedby="convert-upload-help upload-feedback-convert">
+                        <div class="dropzone-icon">
+                            <i data-lucide="upload-cloud"></i>
+                        </div>
+                        <span class="pick-button">
+                            <i data-lucide="upload"></i>Pilih berkas
+                        </span>
+                        <p id="convert-upload-help" class="pick-help">Atau seret berkas ke area ini.<br>PDF, Word, Excel, PowerPoint, gambar, TXT, MD · Maks. 20 MB</p>
                     </div>
 
                     <!-- File Config Panel -->
-                    <div id="file-config-convert" class="bg-slate-900/80 border border-slate-800 rounded-3xl p-6 shadow-xl hidden space-y-6 backdrop-blur-md">
+                    <div id="file-config-convert" class="panel panel-pad space-y-5 hidden">
                         <div class="flex items-center justify-between pb-4 border-b border-slate-800">
                             <div class="flex items-center space-x-3">
                                 <div class="bg-indigo-600/20 text-indigo-400 p-3 rounded-2xl border border-indigo-500/30">
@@ -115,58 +241,59 @@
                         <div class="space-y-3">
                             <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider">Pilih Format Target:</label>
                             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                <button type="button" onclick="selectTargetFormat('pdf')" class="target-format-btn border border-slate-700 bg-slate-800/50 hover:border-indigo-500 hover:bg-indigo-500/10 rounded-2xl p-4 flex flex-col items-center justify-center space-y-2 transition group selected-target" data-format="pdf">
+                                <button type="button" onclick="selectTargetFormat('pdf')" class="target-format-btn format-card selected-target" data-format="pdf">
                                     <i data-lucide="file-badge" class="w-6 h-6 text-red-400 group-hover:scale-110 transition"></i>
                                     <span class="text-xs font-semibold text-white">PDF Document</span>
                                 </button>
-                                <button type="button" onclick="selectTargetFormat('docx')" class="target-format-btn border border-slate-700 bg-slate-800/50 hover:border-indigo-500 hover:bg-indigo-500/10 rounded-2xl p-4 flex flex-col items-center justify-center space-y-2 transition group" data-format="docx">
+                                <button type="button" onclick="selectTargetFormat('docx')" class="target-format-btn format-card" data-format="docx">
                                     <i data-lucide="file-text" class="w-6 h-6 text-blue-400 group-hover:scale-110 transition"></i>
                                     <span class="text-xs font-semibold text-white">Word (.docx)</span>
                                 </button>
-                                <button type="button" onclick="selectTargetFormat('xlsx')" class="target-format-btn border border-slate-700 bg-slate-800/50 hover:border-indigo-500 hover:bg-indigo-500/10 rounded-2xl p-4 flex flex-col items-center justify-center space-y-2 transition group" data-format="xlsx">
+                                <button type="button" onclick="selectTargetFormat('xlsx')" class="target-format-btn format-card" data-format="xlsx">
                                     <i data-lucide="sheet" class="w-6 h-6 text-emerald-400 group-hover:scale-110 transition"></i>
                                     <span class="text-xs font-semibold text-white">Excel (.xlsx)</span>
                                 </button>
-                                <button type="button" onclick="selectTargetFormat('pptx')" class="target-format-btn border border-slate-700 bg-slate-800/50 hover:border-indigo-500 hover:bg-indigo-500/10 rounded-2xl p-4 flex flex-col items-center justify-center space-y-2 transition group" data-format="pptx">
+                                <button type="button" onclick="selectTargetFormat('pptx')" class="target-format-btn format-card" data-format="pptx">
                                     <i data-lucide="presentation" class="w-6 h-6 text-amber-400 group-hover:scale-110 transition"></i>
                                     <span class="text-xs font-semibold text-white">PowerPoint</span>
                                 </button>
                             </div>
-                            <div class="space-y-3 rounded-2xl border border-slate-800 bg-slate-950/50 p-4">
-    <label for="conversion-mode" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider">Mode Konversi</label>
-    <select id="conversion-mode" onchange="updateConversionModeHint()" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none">
-        <option value="preserve" selected>Rekonstruksi tata letak (Word editable)</option>
-        <option value="editable">Ekstrak konten (teks & tabel)</option>
-    </select>
-    <p id="conversion-mode-hint" class="text-[11px] text-slate-400 leading-relaxed">PDF diproses menjadi paragraf, heading, dan tabel Word yang dapat diedit. Posisi grafis dan dekorasi kompleks belum tentu sama persis.</p>
-</div>
+                            <div class="field-group">
+                                <label for="conversion-mode" class="field-label">Mode Konversi</label>
+                                <select id="conversion-mode" onchange="updateConversionModeHint()" class="field-input">
+                                    <option value="preserve" selected>Rekonstruksi tata letak (Word editable)</option>
+                                    <option value="editable">Ekstrak konten (teks & tabel)</option>
+                                </select>
+                                <p id="conversion-mode-hint" class="field-help">PDF diproses menjadi paragraf, heading, dan tabel Word yang dapat diedit. Posisi grafis dan dekorasi kompleks belum tentu sama persis.</p>
+                            </div>
                         </div>
 
-                        <button onclick="startBackendConversion()" class="w-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold py-3.5 rounded-2xl shadow-lg shadow-indigo-500/25 transition flex items-center justify-center space-x-2 text-sm">
-                            <i data-lucide="zap" class="w-4 h-4"></i>
+                        <button type="button" onclick="startBackendConversion()" class="btn btn-primary btn-wide">
+                            <i data-lucide="zap"></i>
                             <span>Proses Konversi Aman</span>
                         </button>
                     </div>
 
                     <!-- Progress Indicator -->
-                    <div id="progress-convert" class="bg-slate-900/80 border border-slate-800 rounded-3xl p-10 text-center hidden space-y-4 backdrop-blur-md">
-                        <div class="inline-flex p-4 bg-indigo-500/10 text-indigo-400 rounded-2xl border border-indigo-500/20 animate-spin">
-                            <i data-lucide="loader-2" class="w-8 h-8"></i>
+                    <div id="progress-convert" class="panel panel-pad progress-card hidden">
+                        <div class="dropzone-icon" style="margin-bottom:10px">
+                            <i data-lucide="loader-2"></i>
                         </div>
-                        <h3 class="font-bold text-white text-base">Membaca Isi Dokumen...</h3>
-                        <p class="text-xs text-slate-400">Mengekstrak teks asli dan menyusun berkas output yang dapat diedit.</p>
+                        <h3 class="text-sm font-bold">Membaca Isi Dokumen...</h3>
+                        <p class="panel-note">Mengekstrak teks asli dan menyusun berkas output yang dapat diedit.</p>
+                        <div class="progress-track" aria-hidden="true"></div>
                     </div>
                 </div>
 
-                <!-- Astryx Info Sidebar -->
-                <div class="space-y-6">
-                    <div class="bg-slate-900/60 border border-slate-800 rounded-3xl p-6 space-y-4 backdrop-blur-sm">
-                        <h3 class="font-semibold text-white text-sm flex items-center space-x-2">
-                            <i data-lucide="shield-check" class="w-5 h-5 text-indigo-400"></i>
-                            <span>Pemrosesan Berkas</span>
+                <!-- Ringkasan alur kerja -->
+                <div class="work-aside">
+                    <div class="panel panel-pad">
+                        <h3 class="panel-title flex items-center gap-2">
+                            <i data-lucide="shield-check" style="width:16px;height:16px;color:var(--blue)"></i>
+                            <span>Pemrosesan lokal</span>
                         </h3>
-                        <p class="text-xs text-slate-400 leading-relaxed">
-                            Berkas diproses di memori server lokal dan tidak ditulis ke folder upload. Maksimal 20 MB per berkas. Jangan mengekspos server lokal ini langsung ke internet tanpa HTTPS, autentikasi, dan pembatasan akses.
+                        <p class="panel-note" style="margin-top:10px">
+                            Berkas diproses di memori server lokal dan tidak ditulis ke folder upload. Maksimal 20 MB per berkas.
                         </p>
                     </div>
                 </div>
@@ -174,32 +301,27 @@
         </section>
 
         <!-- TAB 2: EKSTRAKSI OCR & TABEL -->
-        <section id="tab-extract" class="space-y-8" role="tabpanel">
-            <div class="max-w-2xl space-y-2">
-                <h1 class="text-3xl font-bold tracking-tight text-white">Ekstrak Teks</h1>
-                <p class="text-sm text-slate-400">Ambil teks dari foto, scan, atau PDF. Periksa kembali angka dan nama pada hasil sebelum digunakan.</p>
+        <section id="tab-extract" role="tabpanel">
+            <div class="page-heading">
+                <h1 class="page-title">Ekstrak Teks</h1>
+                <p class="page-subtitle">Ambil teks dari foto, scan, atau PDF. Periksa kembali angka dan nama pada hasil sebelum digunakan.</p>
             </div>
 
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                <div class="lg:col-span-2 space-y-6">
+            <div class="work-grid">
+                <div class="work-primary">
                     <div id="upload-feedback-extract" class="hidden rounded-xl border px-4 py-3 text-sm" tabindex="-1" aria-live="polite"></div>
-                    <div id="dropzone-extract" class="border-2 border-dashed border-slate-700 hover:border-violet-500 rounded-3xl p-10 text-center bg-slate-900/40 backdrop-blur-sm transition-all cursor-pointer relative group" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event, 'extract')">
+                    <div id="dropzone-extract" class="dropzone" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event, 'extract')">
                         <input type="file" id="file-input-extract" accept=".pdf,.png,.jpg,.jpeg,.webp" class="absolute inset-0 opacity-0 cursor-pointer" onchange="handleFileSelect(event, 'extract')" aria-label="Pilih foto, scan, atau PDF" aria-describedby="extract-upload-help upload-feedback-extract">
-                        <div class="flex flex-col items-center space-y-4">
-                            <div class="w-18 h-18 bg-violet-500/10 text-violet-400 rounded-2xl flex items-center justify-center border border-violet-500/20 group-hover:scale-105 transition">
-                                <i data-lucide="scan" class="w-8 h-8"></i>
-                            </div>
-                            <div class="space-y-1">
-                                <span class="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-500/20">
-                                    <i data-lucide="upload" class="h-4 w-4"></i>Pilih berkas
-                                </span>
-                                <p class="text-sm font-medium text-slate-300">atau seret foto, scan, atau PDF ke area ini</p>
-                                <p id="extract-upload-help" class="text-xs text-slate-400">PNG, JPG, WebP, atau PDF · Maks. 20 MB</p>
-                            </div>
+                        <div class="dropzone-icon">
+                            <i data-lucide="scan"></i>
                         </div>
+                        <span class="pick-button">
+                            <i data-lucide="upload"></i>Pilih berkas
+                        </span>
+                        <p id="extract-upload-help" class="pick-help">Atau seret foto, scan, atau PDF ke area ini.<br>PNG, JPG, WebP, atau PDF · Maks. 20 MB</p>
                     </div>
 
-                    <div id="file-config-extract" class="bg-slate-900/80 border border-slate-800 rounded-3xl p-6 shadow-xl hidden space-y-6 backdrop-blur-md">
+                    <div id="file-config-extract" class="panel panel-pad space-y-5 hidden">
                         <div class="flex items-center justify-between pb-4 border-b border-slate-800">
                             <div class="flex items-center space-x-3">
                                 <div class="bg-violet-600/20 text-violet-400 p-3 rounded-2xl border border-violet-500/30">
@@ -215,37 +337,38 @@
                             </button>
                         </div>
 
-                        <div class="space-y-2 rounded-2xl border border-slate-800 bg-slate-950/50 p-4">
-                            <label for="extract-ocr-mode" class="block text-xs font-semibold text-slate-200">Mode OCR</label>
-                            <select id="extract-ocr-mode" class="w-full rounded-xl border border-slate-700 bg-slate-900 text-sm text-white px-3 py-2.5">
+                        <div class="field-group">
+                            <label for="extract-ocr-mode" class="field-label">Mode OCR</label>
+                            <select id="extract-ocr-mode" class="field-input">
                                 <option value="fast" selected>Cepat (disarankan)</option>
                                 <option value="accurate">Lebih teliti (pemrosesan lebih lama)</option>
                             </select>
-                            <p class="text-xs leading-relaxed text-slate-400">Pilih Cepat untuk hasil awal. Gunakan Lebih teliti jika dokumen sulit dibaca atau hasil awal perlu diperiksa ulang.</p>
+                            <p class="field-help">Pilih Cepat untuk hasil awal. Gunakan Lebih teliti jika dokumen sulit dibaca atau hasil awal perlu diperiksa ulang.</p>
                         </div>
-                        <button onclick="startBackendExtraction()" class="w-full bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold py-3.5 rounded-2xl shadow-lg shadow-violet-500/25 transition flex items-center justify-center space-x-2 text-sm">
-                            <i data-lucide="cpu" class="w-4 h-4"></i>
+                        <button type="button" onclick="startBackendExtraction()" class="btn btn-primary btn-wide">
+                            <i data-lucide="cpu"></i>
                             <span>Jalankan OCR & Ekstraksi</span>
                         </button>
                     </div>
 
-                    <div id="progress-extract" class="bg-slate-900/80 border border-slate-800 rounded-3xl p-10 text-center hidden space-y-4 backdrop-blur-md">
-                        <div class="inline-flex p-4 bg-violet-500/10 text-violet-400 rounded-2xl border border-violet-500/20 animate-spin">
-                            <i data-lucide="loader-2" class="w-8 h-8"></i>
+                    <div id="progress-extract" class="panel panel-pad progress-card hidden">
+                        <div class="dropzone-icon" style="margin-bottom:10px">
+                            <i data-lucide="loader-2"></i>
                         </div>
-                        <h3 class="font-bold text-white text-base">Sedang membaca dokumen</h3>
-                        <p class="text-sm text-slate-400">Teks sedang dikenali. Dokumen tetap diproses di komputer ini.</p>
+                        <h3 class="text-sm font-bold">Sedang membaca dokumen</h3>
+                        <p class="panel-note">Teks sedang dikenali. Dokumen tetap diproses di komputer ini.</p>
+                        <div class="progress-track" aria-hidden="true"></div>
                     </div>
                 </div>
 
-                <div class="space-y-6">
-                    <div class="bg-slate-900/60 border border-slate-800 rounded-3xl p-6 space-y-4 backdrop-blur-sm">
-                        <h3 class="font-semibold text-white text-sm flex items-center space-x-2">
-                            <i data-lucide="sparkles" class="w-5 h-5 text-violet-400"></i>
-                            <span>OCR Lokal</span>
+                <div class="work-aside">
+                    <div class="panel panel-pad">
+                        <h3 class="panel-title flex items-center gap-2">
+                            <i data-lucide="sparkles" style="width:16px;height:16px;color:var(--blue)"></i>
+                            <span>OCR lokal</span>
                         </h3>
-                        <p class="text-xs text-slate-400 leading-relaxed">
-                            Dokumen diproses di komputer ini. Foto buram atau miring dapat menurunkan hasil; periksa kembali angka dan nama sebelum menyalin.
+                        <p class="panel-note" style="margin-top:10px">
+                            Foto buram atau miring dapat menurunkan hasil. Periksa kembali angka dan nama sebelum menyalin.
                         </p>
                     </div>
                 </div>
@@ -253,36 +376,27 @@
         </section>
 
         <!-- TAB 3: STRUCTURED DATA EXTRACTION -->
-        <section id="tab-data" class="space-y-8 hidden" role="tabpanel">
-            <div class="max-w-3xl space-y-2">
-                <div class="inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-300">
-                    <i data-lucide="database" class="w-3.5 h-3.5"></i>
-                    Dataset terstruktur
-                </div>
-                <h1 class="text-3xl font-bold tracking-tight text-white">Ambil Data dari Dokumen</h1>
-                <p class="text-sm text-slate-400">Ambil tabel dan isi struk menjadi dataset. Periksa hasilnya, lalu ekspor ke Excel, CSV, atau JSON.</p>
+        <section id="tab-data" class="hidden" role="tabpanel">
+            <div class="page-heading">
+                <h1 class="page-title">Ambil Data dari Dokumen</h1>
+                <p class="page-subtitle">Ambil tabel dan isi struk menjadi dataset. Periksa hasilnya, lalu ekspor ke Excel, CSV, atau JSON.</p>
             </div>
 
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                <div class="lg:col-span-2 space-y-6">
+            <div class="work-grid">
+                <div class="work-primary">
                     <div id="upload-feedback-data" class="hidden rounded-xl border px-4 py-3 text-sm" tabindex="-1" aria-live="polite"></div>
-                    <div id="dropzone-data" class="border-2 border-dashed border-slate-700 hover:border-emerald-500 rounded-3xl p-10 text-center bg-slate-900/40 transition-all cursor-pointer relative group" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event, 'data')">
+                    <div id="dropzone-data" class="dropzone" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event, 'data')">
                         <input type="file" id="file-input-data" multiple accept=".pdf,.docx,.xlsx,.xlsm,.pptx,.csv,.tsv,.txt,.md,.png,.jpg,.jpeg,.webp" class="absolute inset-0 opacity-0 cursor-pointer" onchange="handleFileSelect(event, 'data')" aria-label="Pilih satu atau beberapa dokumen untuk diambil datanya" aria-describedby="data-upload-help upload-feedback-data">
-                        <div class="flex flex-col items-center space-y-4">
-                            <div class="w-18 h-18 bg-emerald-500/10 text-emerald-400 rounded-2xl flex items-center justify-center border border-emerald-500/20 group-hover:scale-105 transition">
-                                <i data-lucide="table-properties" class="w-8 h-8"></i>
-                            </div>
-                            <div class="space-y-1">
-                                <span class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-500/20">
-                                    <i data-lucide="upload" class="h-4 w-4"></i>Pilih dokumen
-                                </span>
-                                <p class="text-sm font-medium text-slate-300">atau seret dokumen ke area ini</p>
-                                <p id="data-upload-help" class="text-xs text-slate-400">Pilih hingga 10 berkas · Maks. 20 MB per berkas, 100 MB total</p>
-                            </div>
+                        <div class="dropzone-icon">
+                            <i data-lucide="table-properties"></i>
                         </div>
+                        <span class="pick-button" style="background:var(--green)">
+                            <i data-lucide="upload"></i>Pilih dokumen
+                        </span>
+                        <p id="data-upload-help" class="pick-help">Atau seret dokumen ke area ini.<br>Pilih hingga 10 berkas · Maks. 20 MB per berkas, 100 MB total</p>
                     </div>
 
-                    <div id="file-config-data" class="bg-slate-900/80 border border-slate-800 rounded-3xl p-6 hidden space-y-5">
+                    <div id="file-config-data" class="panel panel-pad space-y-5 hidden">
                         <div class="flex items-center justify-between gap-4 pb-4 border-b border-slate-800">
                             <div class="min-w-0 flex items-center gap-3">
                                 <div class="bg-emerald-600/20 text-emerald-400 p-3 rounded-2xl border border-emerald-500/30"><i data-lucide="file-spreadsheet" class="w-6 h-6"></i></div>
@@ -293,140 +407,150 @@
                             </div>
                             <button onclick="resetUpload('data')" class="text-slate-400 hover:text-red-400 p-2 rounded-xl" aria-label="Hapus berkas"><i data-lucide="x" class="w-5 h-5"></i></button>
                         </div>
-                        <div id="data-file-list" class="rounded-2xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-300 space-y-1"></div>
-                        <div class="rounded-2xl border border-slate-800 bg-slate-950/60 p-4 text-xs text-slate-400 leading-relaxed">
-                            Proses beberapa struk atau dokumen sekaligus. Setiap file mendapat document_id sendiri agar data dari dokumen berbeda tidak tercampur. Pilih bentuk dataset yang ingin dibuat.
-                        </div>
-                        <div class="space-y-2">
-                            <p class="text-sm font-semibold text-slate-200">Bentuk data hasil</p>
+                        <div id="data-file-list" class="field-group" style="font-size:12px;line-height:1.7"></div>
+                        <p class="panel-note">
+                            Setiap berkas mendapat <code>document_id</code> sendiri agar data dari dokumen berbeda tidak tercampur.
+                        </p>
+                        <div class="field-group">
+                            <p class="field-label">Bentuk data hasil</p>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <label class="flex items-start gap-3 rounded-2xl border border-indigo-500/40 bg-indigo-500/10 p-4 cursor-pointer">
-                                    <input type="radio" name="data-output-mode" value="receipt-summary" checked class="mt-0.5 accent-indigo-500">
-                                    <span class="space-y-1">
-                                        <span class="block text-sm font-semibold text-white">Ringkasan struk</span>
-                                        <span class="block text-xs leading-relaxed text-slate-400">Satu baris per struk: tanggal, toko, nomor, subtotal, pajak, total, dan pembayaran.</span>
+                                <label class="format-card" style="text-align:left;padding:14px">
+                                    <span class="flex items-start gap-3">
+                                        <input type="radio" name="data-output-mode" value="receipt-summary" checked class="mt-0.5 accent-indigo-500">
+                                        <span class="space-y-1">
+                                            <span class="block text-sm font-bold">Ringkasan struk</span>
+                                            <span class="block field-help">Satu baris per struk: tanggal, toko, nomor, subtotal, pajak, total, dan pembayaran.</span>
+                                        </span>
                                     </span>
                                 </label>
-                                <label class="flex items-start gap-3 rounded-2xl border border-slate-700 bg-slate-950/40 p-4 cursor-pointer">
-                                    <input type="radio" name="data-output-mode" value="receipt-items" class="mt-0.5 accent-indigo-500">
-                                    <span class="space-y-1">
-                                        <span class="block text-sm font-semibold text-white">Rincian per barang</span>
-                                        <span class="block text-xs leading-relaxed text-slate-400">Satu baris per barang. Data tetap terhubung ke struk asal saat beberapa struk diproses.</span>
+                                <label class="format-card" style="text-align:left;padding:14px">
+                                    <span class="flex items-start gap-3">
+                                        <input type="radio" name="data-output-mode" value="receipt-items" class="mt-0.5 accent-indigo-500">
+                                        <span class="space-y-1">
+                                            <span class="block text-sm font-bold">Rincian per barang</span>
+                                            <span class="block field-help">Satu baris per barang. Data tetap terhubung ke struk asal saat beberapa struk diproses.</span>
+                                        </span>
                                     </span>
                                 </label>
                             </div>
                         </div>
-                        <div class="rounded-2xl border border-slate-800 bg-slate-950/40 p-4 space-y-2">
-                            <label for="data-ocr-mode" class="block text-sm font-semibold text-slate-200">Cara membaca dokumen</label>
-                            <select id="data-ocr-mode" class="w-full rounded-xl border border-slate-700 bg-slate-900 text-sm text-white px-3 py-2.5">
+                        <div class="field-group">
+                            <label for="data-ocr-mode" class="field-label">Cara membaca dokumen</label>
+                            <select id="data-ocr-mode" class="field-input">
                                 <option value="auto" selected>Otomatis (disarankan)</option>
                                 <option value="fast">Cepat</option>
                                 <option value="deep">Lebih teliti (pemrosesan lebih lama)</option>
                             </select>
-                            <p class="text-xs leading-relaxed text-slate-400">Otomatis memilih cara baca yang sesuai dengan dokumen. Pilih Lebih teliti untuk foto atau scan yang hasilnya sulit dibaca.</p>
+                            <p class="field-help">Otomatis memilih cara baca yang sesuai dengan dokumen. Pilih Lebih teliti untuk foto atau scan yang hasilnya sulit dibaca.</p>
                         </div>
-                        <button onclick="startStructuredDataExtraction()" class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold py-3.5 rounded-2xl shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-2 text-sm">
-                            <i data-lucide="database" class="w-4 h-4"></i><span>Ekstrak menjadi Dataset</span>
+                        <button type="button" onclick="startStructuredDataExtraction()" class="btn btn-success btn-wide">
+                            <i data-lucide="database"></i><span>Ekstrak menjadi Dataset</span>
                         </button>
                     </div>
 
-                    <div id="progress-data" class="bg-slate-900/80 border border-slate-800 rounded-3xl p-10 text-center hidden space-y-4">
-                        <div class="inline-flex p-4 bg-emerald-500/10 text-emerald-400 rounded-2xl border border-emerald-500/20 animate-spin"><i data-lucide="loader-2" class="w-8 h-8"></i></div>
-                        <h3 class="font-bold text-white text-base">Menyusun dataset...</h3>
-                        <p class="text-xs text-slate-400">Membaca struktur tabel, memetakan baris dan kolom, serta menyiapkan data untuk diperiksa.</p>
+                    <div id="progress-data" class="panel panel-pad progress-card hidden">
+                        <div class="dropzone-icon" style="margin-bottom:10px;background:var(--green-soft);color:var(--green)">
+                            <i data-lucide="loader-2"></i>
+                        </div>
+                        <h3 class="text-sm font-bold">Menyusun dataset...</h3>
+                        <p class="panel-note">Membaca struktur tabel, memetakan baris dan kolom, serta menyiapkan data untuk diperiksa.</p>
+                        <div class="progress-track" aria-hidden="true"></div>
                     </div>
                 </div>
 
-                <div class="space-y-6">
-                    <div class="bg-slate-900/60 border border-slate-800 rounded-3xl p-6 space-y-4">
-                        <h3 class="font-semibold text-white text-sm flex items-center gap-2"><i data-lucide="shield-check" class="w-5 h-5 text-emerald-400"></i><span>Transparansi Ekstraksi</span></h3>
-                        <p class="text-xs text-slate-400 leading-relaxed">Setiap tabel menjelaskan asal data dan hal yang perlu diperiksa. Cocokkan angka, tanggal, dan nilai penting dengan dokumen sumber sebelum mengekspor.</p>
+                <div class="work-aside">
+                    <div class="panel panel-pad">
+                        <h3 class="panel-title flex items-center gap-2">
+                            <i data-lucide="shield-check" style="width:16px;height:16px;color:var(--green)"></i>
+                            <span>Transparansi ekstraksi</span>
+                        </h3>
+                        <p class="panel-note" style="margin-top:10px">Setiap tabel menjelaskan asal data dan hal yang perlu diperiksa. Cocokkan angka, tanggal, dan nilai penting dengan dokumen sumber sebelum mengekspor.</p>
                     </div>
-                    <div class="bg-slate-900/60 border border-slate-800 rounded-3xl p-6 space-y-3">
-                        <h3 class="font-semibold text-white text-sm">Format ekspor</h3>
-                        <div class="text-xs text-slate-400 space-y-2">
-                            <p><b class="text-emerald-300">XLSX</b> · Semua tabel menjadi sheet terpisah, ditambah catatan ekstraksi.</p>
-                            <p><b class="text-emerald-300">CSV</b> · Tabel yang sedang dipilih.</p>
-                            <p><b class="text-emerald-300">JSON</b> · Semua tabel beserta metadata ekstraksi.</p>
+                    <div class="panel panel-pad">
+                        <h3 class="panel-title">Format ekspor</h3>
+                        <div class="panel-note" style="margin-top:10px;line-height:1.8">
+                            <p><strong style="color:var(--green)">XLSX</strong> · Semua tabel menjadi sheet terpisah.</p>
+                            <p><strong style="color:var(--green)">CSV</strong> · Tabel yang sedang dipilih.</p>
+                            <p><strong style="color:var(--green)">JSON</strong> · Semua tabel beserta metadata.</p>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <div id="data-result-panel" class="hidden bg-slate-900/80 border border-slate-800 rounded-3xl p-5 md:p-7 space-y-5 shadow-xl">
-                <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b border-slate-800 pb-4">
+            <div id="data-result-panel" class="panel panel-pad space-y-5 hidden" style="margin-top:24px">
+                <div class="panel-head" style="align-items:flex-start;flex-direction:column">
                     <div class="min-w-0">
-                        <h2 class="text-lg font-bold text-white">Pratinjau Dataset</h2>
-                        <p id="data-source-summary" class="text-xs text-slate-400 mt-1"></p>
+                        <h2 class="text-base font-bold">Pratinjau Dataset</h2>
+                        <p id="data-source-summary" class="panel-note" style="margin-top:5px"></p>
                     </div>
-                    <button onclick="resetUpload('data')" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded-xl border border-slate-700">Pilih dokumen lain</button>
+                    <button type="button" onclick="resetUpload('data')" class="btn btn-secondary">Pilih dokumen lain</button>
                 </div>
                 <div id="data-warnings" class="space-y-2"></div>
-                <div id="receipt-analysis-panel" class="hidden rounded-2xl border border-indigo-500/25 bg-indigo-500/5 p-4 space-y-3">
+                <div id="receipt-analysis-panel" class="analysis-card space-y-3 hidden">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <h3 class="text-sm font-bold text-white">Analisis Struk & Rekonstruksi</h3>
-                            <p class="text-[11px] text-slate-400">Nilai hasil perhitungan ditampilkan terpisah dari teks OCR asli.</p>
+                            <h3 class="text-sm font-bold">Analisis struk & rekonstruksi</h3>
+                            <p class="panel-note">Nilai hasil perhitungan ditampilkan terpisah dari teks OCR asli.</p>
                         </div>
-                        <span id="receipt-analysis-review-status" role="status" aria-live="polite" class="text-[10px] rounded-full px-2 py-1 border border-amber-500/30 text-amber-300">Perlu verifikasi</span>
+                        <span id="receipt-analysis-review-status" role="status" aria-live="polite" class="status-pill border border-amber-500/30 bg-amber-500/10 text-amber-300">Perlu verifikasi</span>
                     </div>
                     <div id="receipt-analysis-content" class="space-y-2"></div>
                 </div>
                 <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
                     <div class="space-y-2">
-                        <label for="data-table-select" class="block text-xs text-slate-400 font-semibold">TABEL YANG DITEMUKAN</label>
-                        <select id="data-table-select" onchange="selectStructuredTable(Number(this.value))" class="bg-slate-950 text-slate-200 border border-slate-700 rounded-xl px-3 py-2 text-xs min-w-48"></select>
-                        <p id="data-table-meta" class="text-[11px] text-slate-500"></p>
+                        <label for="data-table-select" class="field-label" style="margin-bottom:4px">Tabel yang ditemukan</label>
+                        <select id="data-table-select" onchange="selectStructuredTable(Number(this.value))" class="field-input" style="max-width:280px"></select>
+                        <p id="data-table-meta" class="panel-note"></p>
                     </div>
                     <div class="flex flex-wrap gap-2">
-                        <button onclick="addStructuredRow()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-700 text-xs text-slate-200">+ Baris</button>
-                        <button onclick="addStructuredColumn()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-700 text-xs text-slate-200">+ Kolom</button>
-                        <button onclick="copyStructuredTable()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-700 text-xs text-slate-200">Salin TSV</button>
+                        <button type="button" onclick="addStructuredRow()" class="btn btn-secondary">+ Baris</button>
+                        <button type="button" onclick="addStructuredColumn()" class="btn btn-secondary">+ Kolom</button>
+                        <button type="button" onclick="copyStructuredTable()" class="btn btn-secondary">Salin TSV</button>
                     </div>
                 </div>
-                <div class="overflow-auto max-h-[560px] rounded-2xl border border-slate-800">
-                    <table class="min-w-full text-left border-collapse" id="structured-data-table">
-                        <thead id="structured-data-head" class="sticky top-0 bg-slate-800 text-slate-200 text-xs"></thead>
-                        <tbody id="structured-data-body" class="text-xs divide-y divide-slate-800"></tbody>
+                <div class="data-table-wrap">
+                    <table class="data-table" id="structured-data-table">
+                        <thead id="structured-data-head"></thead>
+                        <tbody id="structured-data-body"></tbody>
                     </table>
                 </div>
                 <p id="data-preview-note" class="text-[11px] text-slate-500"></p>
-                <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pt-4 border-t border-slate-800">
-                    <p class="text-xs text-slate-400">Perubahan di pratinjau akan disertakan saat ekspor.</p>
+                <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pt-4" style="border-top:1px solid var(--border)">
+                    <p class="panel-note">Perubahan di pratinjau akan disertakan saat ekspor.</p>
                     <div class="flex flex-wrap gap-2">
-                        <button onclick="exportStructuredData('xlsx')" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold">Unduh Excel (.xlsx)</button>
-                        <button onclick="exportStructuredData('csv')" class="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl border border-slate-700 text-xs font-semibold">Unduh CSV (.csv)</button>
-                        <button onclick="exportStructuredData('json')" class="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl border border-slate-700 text-xs font-semibold">Unduh JSON (.json)</button>
+                        <button type="button" onclick="exportStructuredData('xlsx')" class="btn btn-success">Unduh Excel (.xlsx)</button>
+                        <button type="button" onclick="exportStructuredData('csv')" class="btn btn-secondary">Unduh CSV (.csv)</button>
+                        <button type="button" onclick="exportStructuredData('json')" class="btn btn-secondary">Unduh JSON (.json)</button>
                     </div>
                 </div>
             </div>
         </section>
 
         <!-- INTERACTIVE RESULT WORKSPACE (DUAL PANEL SIDE-BY-SIDE) -->
-        <section id="result-workspace" class="space-y-6 hidden" role="tabpanel">
-            <div class="flex items-center justify-between pb-4 border-b border-slate-800">
+        <section id="result-workspace" class="hidden" role="tabpanel">
+            <div class="panel-head">
                 <div>
-                    <h2 class="text-xl font-bold text-white flex items-center space-x-2">
-                        <i data-lucide="check-circle-2" class="w-6 h-6 text-emerald-400"></i>
-                        <span>Workspace Hasil Pemrosesan</span>
+                    <h2 class="text-lg font-bold flex items-center gap-2">
+                        <i data-lucide="check-circle-2" style="width:19px;height:19px;color:var(--green)"></i>
+                        <span>Hasil Pemrosesan</span>
                     </h2>
-                    <p class="text-xs text-slate-400">Salin hasil teks/tabel langsung ke clipboard atau unduh berkas.</p>
+                    <p class="panel-note" style="margin-top:4px">Salin hasil teks ke clipboard atau unduh berkas yang sudah dibuat.</p>
                 </div>
-                <button onclick="backToUpload()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-xs rounded-xl transition flex items-center space-x-2 border border-slate-700">
-                    <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+                <button type="button" onclick="backToUpload()" class="btn btn-secondary">
+                    <i data-lucide="arrow-left"></i>
                     <span>Proses Berkas Lain</span>
                 </button>
             </div>
 
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="result-grid">
                 <!-- Left Panel: Original Preview -->
-                <div class="bg-slate-900/80 border border-slate-800 rounded-3xl p-6 shadow-xl space-y-4 flex flex-col h-[520px] backdrop-blur-md">
-                    <div class="flex items-center justify-between">
-                        <h3 class="font-semibold text-slate-200 text-xs flex items-center space-x-2">
-                            <i data-lucide="eye" class="w-4 h-4 text-slate-400"></i>
-                            <span>Pratinjau Berkas Asli</span>
+                <div class="panel panel-pad result-panel space-y-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="panel-title flex items-center gap-2">
+                            <i data-lucide="eye" style="width:15px;height:15px;color:var(--muted)"></i>
+                            <span>Pratinjau berkas asli</span>
                         </h3>
-                        <span id="result-filename-badge" class="text-[11px] bg-slate-800 text-slate-300 px-2.5 py-1 rounded-lg border border-slate-700">dokumen.pdf</span>
+                        <span id="result-filename-badge" class="status-pill">dokumen.pdf</span>
                     </div>
                     <div id="ocr-review-controls" class="hidden flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2">
@@ -441,7 +565,7 @@
                         </div>
                     </div>
                     <div id="ocr-review-notice" class="hidden text-[11px] text-amber-300 rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2"></div>
-                    <div id="preview-source-stage" class="flex-grow min-h-0 bg-slate-950/60 rounded-2xl flex flex-col items-center justify-center p-4 text-center border border-slate-800/80 relative overflow-auto">
+                    <div id="preview-source-stage" class="preview-stage">
                         <canvas id="ocr-review-canvas" class="hidden rounded-xl cursor-crosshair"></canvas>
                         <img id="preview-image-display" src="" alt="Preview" class="max-h-full max-w-full object-contain rounded-xl hidden">
                         <iframe id="preview-pdf-display" title="Pratinjau PDF sumber" class="w-full h-[560px] rounded-xl border-0 bg-slate-950 hidden"></iframe>
@@ -453,19 +577,19 @@
                 </div>
 
                 <!-- Right Panel: Result & One-Click Copy -->
-                <div class="bg-slate-900/80 border border-slate-800 rounded-3xl p-6 shadow-xl space-y-4 flex flex-col h-[520px] backdrop-blur-md">
-                    <div class="flex items-center justify-between">
-                        <h3 class="font-semibold text-slate-200 text-xs flex items-center space-x-2">
-                            <i data-lucide="clipboard-list" class="w-4 h-4 text-indigo-400"></i>
+                <div class="panel panel-pad result-panel space-y-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="panel-title flex items-center gap-2">
+                            <i data-lucide="clipboard-list" style="width:15px;height:15px;color:var(--blue)"></i>
                             <span id="result-panel-title">Hasil Teks / Tabel</span>
                         </h3>
-                        <button id="copy-result-button" onclick="copyResultToClipboard()" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl transition flex items-center space-x-1.5 shadow-md shadow-indigo-600/20">
-                            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                        <button id="copy-result-button" type="button" onclick="copyResultToClipboard()" class="btn btn-primary">
+                            <i data-lucide="copy"></i>
                             <span>Salin Hasil</span>
                         </button>
                     </div>
 
-                    <div id="ocr-review-panel" class="hidden rounded-xl border border-violet-500/20 bg-violet-500/5 p-3 space-y-2">
+                    <div id="ocr-review-panel" class="analysis-card space-y-3 hidden">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <span id="ocr-review-mode-status" class="text-[11px] font-semibold text-violet-200">Mode OCR</span>
                             <button type="button" onclick="selectNextFlaggedReviewWord()" class="text-[11px] text-amber-300 hover:text-amber-200">Kata meragukan berikutnya</button>
@@ -487,8 +611,8 @@
                         </div>
                     </div>
                     <div class="flex-grow relative min-h-0">
-                        <textarea id="result-text-output" class="w-full h-full bg-slate-950/80 border border-slate-800 rounded-2xl p-4 text-xs font-mono-tabular text-slate-200 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500/50 leading-relaxed" placeholder="Hasil ekstraksi akan tampil di sini..." readonly></textarea>
-                        <div id="result-file-ready" class="hidden w-full h-full bg-slate-950/80 border border-emerald-800/50 rounded-2xl p-6 flex-col items-center justify-center text-center space-y-4">
+                        <textarea id="result-text-output" class="result-textarea" placeholder="Hasil ekstraksi akan tampil di sini..." readonly></textarea>
+                        <div id="result-file-ready" class="preview-stage hidden">
                             <i data-lucide="file-check-2" class="w-14 h-14 text-emerald-400 mx-auto"></i>
                             <p class="text-sm font-semibold text-slate-100" id="file-ready-title">Berkas hasil konversi siap diunduh</p>
                             <p class="text-xs text-slate-400 space-y-1" id="file-ready-detail"></p>
@@ -499,10 +623,10 @@
                         <textarea id="raw-ocr-text" readonly class="mt-2 w-full h-24 bg-slate-950 border border-slate-800 rounded-xl p-3 text-[11px] font-mono-tabular text-slate-400 resize-y"></textarea>
                     </details>
 
-                    <div class="flex items-center justify-between pt-3 border-t border-slate-800">
-                        <span id="result-meta" class="text-xs text-slate-500">Teks hasil ekstraksi dokumen</span>
-                        <button onclick="downloadResultFile()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl transition flex items-center space-x-2 border border-emerald-500/40">
-                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                    <div class="flex flex-wrap items-center justify-between gap-3 pt-3" style="border-top:1px solid var(--border)">
+                        <span id="result-meta" class="panel-note">Teks hasil ekstraksi dokumen</span>
+                        <button type="button" onclick="downloadResultFile()" class="btn btn-success">
+                            <i data-lucide="download"></i>
                             <span id="download-label">Unduh Berkas</span>
                         </button>
                     </div>
@@ -510,31 +634,31 @@
             </div>
         </section>
 
-        <!-- TAB 3: RIWAYAT SESI -->
-        <section id="tab-history" class="space-y-6 hidden" role="tabpanel">
-            <div class="max-w-4xl mx-auto space-y-6">
-                <div class="flex items-center justify-between">
+        <!-- TAB 4: RIWAYAT SESI -->
+        <section id="tab-history" class="hidden" role="tabpanel">
+            <div class="space-y-6">
+                <div class="panel-head">
                     <div>
-                        <h1 class="text-2xl font-bold text-white">Riwayat Pemrosesan Sesi</h1>
-                        <p class="text-xs text-slate-400">Daftar riwayat konversi dan ekstraksi dokumen yang telah Anda jalankan.</p>
+                        <h1 class="text-lg font-bold">Riwayat Pemrosesan</h1>
+                        <p class="panel-note" style="margin-top:4px">Daftar konversi dan ekstraksi dokumen pada sesi ini.</p>
                     </div>
-                    <button onclick="clearHistory()" class="text-xs text-red-400 hover:underline flex items-center space-x-1">
-                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    <button type="button" onclick="clearHistory()" class="btn btn-secondary" style="color:var(--rose)">
+                        <i data-lucide="trash-2"></i>
                         <span>Bersihkan Riwayat</span>
                     </button>
                 </div>
 
-                <div class="bg-slate-900/80 border border-slate-800 rounded-3xl shadow-xl overflow-hidden backdrop-blur-md">
-                    <table class="w-full text-left border-collapse">
+                <div class="data-table-wrap" style="max-height:none">
+                    <table class="data-table">
                         <thead>
-                            <tr class="bg-slate-800/50 text-slate-400 text-xs font-semibold border-b border-slate-800">
-                                <th class="p-4">Nama Berkas</th>
-                                <th class="p-4">Aktivitas</th>
-                                <th class="p-4">Waktu</th>
-                                <th class="p-4 text-right">Aksi</th>
+                            <tr>
+                                <th>Nama Berkas</th>
+                                <th>Aktivitas</th>
+                                <th>Waktu</th>
+                                <th style="text-align:right">Aksi</th>
                             </tr>
                         </thead>
-                        <tbody id="history-table-body" class="divide-y divide-slate-800/60 text-xs text-slate-300">
+                        <tbody id="history-table-body">
                             <tr>
                                 <td colspan="4" class="p-8 text-center text-slate-500">Belum ada riwayat sesi pemrosesan.</td>
                             </tr>
@@ -546,16 +670,17 @@
 
     </main>
 
-    <!-- Astryx Toast Notification -->
-    <div id="toast" class="fixed bottom-6 right-6 bg-slate-900 text-white px-5 py-3.5 rounded-2xl shadow-2xl flex items-center space-x-3 transform translate-y-24 opacity-0 transition-all duration-300 z-50 border border-slate-800 backdrop-blur-md">
-        <i data-lucide="check-circle" class="w-5 h-5 text-emerald-400"></i>
-        <span id="toast-message" class="text-xs font-semibold">Operasi berhasil!</span>
-    </div>
-
-    <!-- Astryx Footer -->
-    <footer class="bg-slate-950 border-t border-slate-900 mt-16 py-8 text-center text-xs text-slate-500">
-        <p>&copy; 2026 DocOmni · Dokumen diproses secara lokal.</p>
+    <footer class="app-footer">
+        <p>&copy; 2026 DocOmni · Dokumen diproses secara lokal di komputer ini.</p>
     </footer>
+    </div><!-- /.app-content -->
+</div><!-- /.app-shell -->
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast translate-y-24 opacity-0">
+        <i data-lucide="check-circle" style="width:17px;height:17px;color:var(--green)"></i>
+        <span id="toast-message">Operasi berhasil!</span>
+    </div>
 
     <!-- Script JavaScript -->
     <script>
@@ -583,7 +708,7 @@
 
         function switchTab(tab) {
             activeTab = tab;
-            ['convert', 'extract', 'data', 'history', 'result-workspace'].forEach(t => {
+            ['convert', 'extract', 'scan', 'data', 'history', 'result-workspace'].forEach(t => {
                 const el = document.getElementById(t === 'result-workspace' ? 'result-workspace' : `tab-${t}`);
                 if (el) el.classList.add('hidden');
                 const nav = document.getElementById(`nav-${t}`);
@@ -613,6 +738,7 @@
                     activeNav.classList.remove('text-slate-400', 'hover:text-white', 'hover:bg-slate-800/50');
                 }
             }
+            syncScanTabState(tab);
             lucide.createIcons();
         }
 
@@ -816,10 +942,10 @@
         function selectTargetFormat(format) {
             selectedFormat = format;
             document.querySelectorAll('.target-format-btn').forEach(el => {
-                el.classList.remove('border-indigo-500', 'bg-indigo-500/10');
+                el.classList.remove('border-indigo-500', 'bg-indigo-500/10', 'selected-target');
             });
             const btn = document.querySelector(`[data-format="${format}"]`);
-            if (btn) btn.classList.add('border-indigo-500', 'bg-indigo-500/10');
+            if (btn) btn.classList.add('border-indigo-500', 'bg-indigo-500/10', 'selected-target');
             updateConversionModeHint();
         }
 
@@ -1765,6 +1891,7 @@
                     input.dataset.column = String(columnIndex);
                     input.className = 'w-full min-w-36 bg-slate-950/70 border border-transparent hover:border-slate-700 focus:border-emerald-500 rounded-lg px-2 py-2 text-xs text-slate-200 focus:outline-none';
                     if (cellReview) {
+                        td.classList.add('needs-review');
                         input.classList.add('!border-rose-500', '!bg-rose-950/60', '!text-rose-100');
                         input.title = 'PERLU REVIEW: ' + (cellReview.reason || 'Validasi angka tidak cocok.');
                     }
@@ -1864,6 +1991,629 @@
                 alert(error.message || 'Ekspor dataset gagal.');
             }
         }
+
+        // ---- Pindai dengan kamera (getUserMedia) ----
+        const SCAN_MAX_BYTES = 20 * 1024 * 1024;
+        let scanStream = null;
+        let scanStarting = false;
+        let scanActive = false;
+        let scanRawFile = null;
+        let scanPendingFile = null;
+        let scanProcessedBlob = null;
+        let scanProcessedMeta = null;
+        let scanFilter = 'auto';
+        let scanProcessing = false;
+        let scanActionBusy = false;
+        let scanProcessToken = 0;
+        let scanPreviewURL = null;
+        let scanDeviceListenerBound = false;
+        let scanPermissionBound = false;
+        let scanSwitchToken = 0;
+
+        function scanApiAvailable() {
+            return Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function');
+        }
+
+        function scanSecureContext() {
+            return window.isSecureContext === true;
+        }
+
+        function showScanFeedback(message, type = 'error') {
+            const feedback = document.getElementById('scan-feedback');
+            if (!feedback) return;
+            const warning = type === 'warning';
+            feedback.textContent = message;
+            feedback.classList.remove('hidden');
+            feedback.classList.toggle('border-rose-500/40', !warning);
+            feedback.classList.toggle('bg-rose-500/10', !warning);
+            feedback.classList.toggle('text-rose-200', !warning);
+            feedback.classList.toggle('border-amber-500/40', warning);
+            feedback.classList.toggle('bg-amber-500/10', warning);
+            feedback.classList.toggle('text-amber-200', warning);
+            feedback.setAttribute('role', warning ? 'status' : 'alert');
+            feedback.setAttribute('aria-live', warning ? 'polite' : 'assertive');
+            if (!warning) feedback.focus({ preventScroll: true });
+        }
+
+        function clearScanFeedback() {
+            const feedback = document.getElementById('scan-feedback');
+            if (!feedback) return;
+            feedback.textContent = '';
+            feedback.classList.add('hidden');
+            feedback.classList.remove('border-rose-500/40', 'bg-rose-500/10', 'text-rose-200', 'border-amber-500/40', 'bg-amber-500/10', 'text-amber-200');
+            feedback.setAttribute('aria-live', 'polite');
+        }
+
+        function setScanCameraStatus(text, live) {
+            const badge = document.getElementById('scan-camera-status');
+            if (!badge) return;
+            badge.textContent = text;
+            badge.classList.toggle('is-live', Boolean(live));
+        }
+
+        function syncScanTabState(tab) {
+            if (tab === 'scan') {
+                scanActive = true;
+                bindScanDeviceListener();
+                bindScanPermissionListener();
+                if (scanRawFile || scanPendingFile) {
+                    showScanReviewPanel();
+                } else {
+                    startScanCamera();
+                }
+            } else {
+                scanActive = false;
+                scanSwitchToken += 1;
+                stopScanTracks();
+            }
+        }
+
+        function bindScanDeviceListener() {
+            if (scanDeviceListenerBound || !navigator.mediaDevices || typeof navigator.mediaDevices.addEventListener !== 'function') return;
+            scanDeviceListenerBound = true;
+            navigator.mediaDevices.addEventListener('devicechange', () => {
+                if (activeTab !== 'scan' || scanRawFile || scanPendingFile || scanStarting) return;
+                if (scanStream) {
+                    refreshScanCameraList();
+                    return;
+                }
+                startScanCamera();
+            });
+        }
+
+        function bindScanPermissionListener() {
+            if (scanPermissionBound || !navigator.permissions || typeof navigator.permissions.query !== 'function') return;
+            scanPermissionBound = true;
+            navigator.permissions.query({ name: 'camera' }).then(status => {
+                status.onchange = () => {
+                    if (status.state === 'granted' && activeTab === 'scan' && !scanStream && !scanStarting && !scanRawFile && !scanPendingFile) {
+                        startScanCamera();
+                    }
+                };
+            }).catch(() => {});
+        }
+
+        function stopScanTracks() {
+            if (scanStream) {
+                scanStream.getTracks().forEach(track => { try { track.stop(); } catch (e) {} });
+                scanStream = null;
+            }
+            const video = document.getElementById('scan-video');
+            if (video) {
+                try { video.pause(); } catch (e) {}
+                video.srcObject = null;
+            }
+            const shutter = document.getElementById('scan-shutter');
+            if (shutter) shutter.disabled = true;
+        }
+
+        function stopScanCamera(userInitiated) {
+            scanSwitchToken += 1;
+            stopScanTracks();
+            if (!userInitiated) return;
+            if (activeTab !== 'scan') return;
+            showScanFallback('Kamera dihentikan. Tekan "Coba Nyalakan Kamera" untuk mengaktifkannya lagi, atau ambil foto dengan kamera perangkat.');
+            showScanFeedback('Kamera dihentikan.', 'warning');
+        }
+
+        function showScanCameraPanel() {
+            document.getElementById('scan-fallback-panel').classList.add('hidden');
+            document.getElementById('scan-review-panel').classList.add('hidden');
+            document.getElementById('scan-camera-panel').classList.remove('hidden');
+        }
+
+        function showScanFallback(reason) {
+            stopScanTracks();
+            document.getElementById('scan-camera-panel').classList.add('hidden');
+            document.getElementById('scan-review-panel').classList.add('hidden');
+            document.getElementById('scan-fallback-reason').textContent = reason;
+            document.getElementById('scan-fallback-panel').classList.remove('hidden');
+        }
+
+        async function startScanCamera() {
+            if (scanStarting) return;
+            if (!scanActive && activeTab !== 'scan') return;
+            scanActive = true;
+            clearScanFeedback();
+            if (scanRawFile || scanPendingFile) return;
+            if (!scanSecureContext() || !scanApiAvailable()) {
+                const reason = !scanSecureContext()
+                    ? 'Pratinjau kamera langsung memerlukan koneksi aman (HTTPS atau localhost). Koneksi HTTP LAN/Tailscale tidak mengizinkan kamera browser. Gunakan tombol kamera perangkat atau pilih foto dari galeri di bawah ini.'
+                    : 'Browser ini tidak mendukung akses kamera langsung (getUserMedia). Gunakan tombol kamera perangkat atau pilih foto dari galeri.';
+                showScanFallback(reason);
+                showScanFeedback('Pratinjau kamera langsung tidak tersedia di perangkat/koneksi ini.', 'warning');
+                return;
+            }
+            scanStarting = true;
+            const token = ++scanSwitchToken;
+            showScanCameraPanel();
+            setScanCameraStatus('Menyiapkan kamera…', false);
+            const shutter = document.getElementById('scan-shutter');
+            if (shutter) shutter.disabled = true;
+            try {
+                let stream;
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({
+                        audio: false,
+                        video: {
+                            facingMode: { ideal: 'environment' },
+                            width: { ideal: 1920 },
+                            height: { ideal: 1080 }
+                        }
+                    });
+                } catch (firstError) {
+                    if (firstError && (firstError.name === 'OverconstrainedError' || firstError.name === 'ConstraintNotSatisfiedError')) {
+                        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+                    } else {
+                        throw firstError;
+                    }
+                }
+                if (token !== scanSwitchToken || activeTab !== 'scan') {
+                    stream.getTracks().forEach(track => { try { track.stop(); } catch (e) {} });
+                    return;
+                }
+                await attachScanStream(stream);
+            } catch (error) {
+                if (token !== scanSwitchToken || activeTab !== 'scan') return;
+                handleScanCameraError(error);
+            } finally {
+                scanStarting = false;
+            }
+        }
+
+        async function attachScanStream(stream) {
+            stopScanTracks();
+            scanStream = stream;
+            const video = document.getElementById('scan-video');
+            video.srcObject = stream;
+            try { await video.play(); } catch (e) {}
+            showScanCameraPanel();
+            const track = stream.getVideoTracks()[0];
+            const settings = track && typeof track.getSettings === 'function' ? track.getSettings() : {};
+            const width = settings.width || video.videoWidth || 0;
+            const height = settings.height || video.videoHeight || 0;
+            setScanCameraStatus(width && height ? `Kamera aktif · ${width}×${height}` : 'Kamera aktif', true);
+            const shutter = document.getElementById('scan-shutter');
+            if (shutter) shutter.disabled = !(video.videoWidth && video.videoHeight);
+            if (video.readyState < 1) {
+                video.addEventListener('loadedmetadata', () => {
+                    if (scanStream !== stream) return;
+                    const ready = document.getElementById('scan-shutter');
+                    if (ready) ready.disabled = false;
+                    const w = video.videoWidth || width;
+                    const h = video.videoHeight || height;
+                    if (w && h) setScanCameraStatus(`Kamera aktif · ${w}×${h}`, true);
+                }, { once: true });
+            }
+            if (track) {
+                track.onended = () => {
+                    if (scanStream !== stream) return;
+                    stopScanTracks();
+                    if (activeTab !== 'scan') return;
+                    showScanFallback('Kamera terputus atau tidak lagi tersedia. Sambungkan ulang kamera lalu tekan "Coba Nyalakan Kamera", atau gunakan kamera perangkat.');
+                    showScanFeedback('Kamera terputus.', 'warning');
+                };
+            }
+            refreshScanCameraList();
+        }
+
+        async function refreshScanCameraList() {
+            const wrap = document.getElementById('scan-camera-picker-wrap');
+            const select = document.getElementById('scan-camera-select');
+            if (!wrap || !select || !navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== 'function') return;
+            try {
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                const cameras = devices.filter(device => device.kind === 'videoinput');
+                if (cameras.length <= 1) {
+                    wrap.classList.add('hidden');
+                    return;
+                }
+                const activeTrack = scanStream ? scanStream.getVideoTracks()[0] : null;
+                const activeSettings = activeTrack && typeof activeTrack.getSettings === 'function' ? activeTrack.getSettings() : {};
+                const activeId = activeSettings.deviceId || '';
+                select.replaceChildren();
+                cameras.forEach((camera, index) => {
+                    const option = document.createElement('option');
+                    option.value = camera.deviceId || String(index);
+                    option.textContent = camera.label || `Kamera ${index + 1}`;
+                    if (camera.deviceId && camera.deviceId === activeId) option.selected = true;
+                    select.appendChild(option);
+                });
+                wrap.classList.remove('hidden');
+            } catch (e) {
+                wrap.classList.add('hidden');
+            }
+        }
+
+        async function switchScanCamera(deviceId) {
+            if (!deviceId || !scanApiAvailable() || !scanSecureContext()) return;
+            const token = ++scanSwitchToken;
+            scanStarting = true;
+            clearScanFeedback();
+            showScanCameraPanel();
+            setScanCameraStatus('Mengganti kamera…', false);
+            const shutter = document.getElementById('scan-shutter');
+            if (shutter) shutter.disabled = true;
+            try {
+                stopScanTracks();
+                let stream;
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({
+                        audio: false,
+                        video: { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+                    });
+                } catch (error) {
+                    if (error && (error.name === 'OverconstrainedError' || error.name === 'ConstraintNotSatisfiedError' || error.name === 'NotFoundError')) {
+                        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { deviceId: { ideal: deviceId } } });
+                    } else {
+                        throw error;
+                    }
+                }
+                if (token !== scanSwitchToken || activeTab !== 'scan') {
+                    stream.getTracks().forEach(track => { try { track.stop(); } catch (e) {} });
+                    return;
+                }
+                await attachScanStream(stream);
+            } catch (error) {
+                if (token === scanSwitchToken && activeTab === 'scan') handleScanCameraError(error);
+            } finally {
+                scanStarting = false;
+            }
+        }
+
+        function handleScanCameraError(error) {
+            stopScanTracks();
+            const name = error && error.name ? error.name : '';
+            let message;
+            let reason;
+            if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+                message = 'Izin kamera ditolak. Izinkan akses kamera untuk situs ini melalui ikon kamera/kunci di bilah alamat browser, lalu tekan "Coba Nyalakan Kamera".';
+                reason = 'Izin kamera ditolak atau dicabut. Anda tetap dapat mengambil foto dengan kamera perangkat atau memilih foto dari galeri.';
+            } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+                message = 'Tidak ada kamera yang terdeteksi di perangkat ini.';
+                reason = 'Perangkat ini tidak memiliki kamera yang dapat diakses browser. Sambungkan kamera lalu tekan "Coba Nyalakan Kamera", atau pilih foto dari galeri.';
+            } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+                message = 'Kamera sedang dipakai aplikasi atau tab lain. Tutup aplikasi yang memakai kamera, lalu coba lagi.';
+                reason = 'Kamera tidak dapat dibuka karena sedang digunakan proses lain. Anda tetap dapat memakai kamera perangkat atau memilih foto dari galeri.';
+            } else if (name === 'AbortError') {
+                message = 'Kamera gagal dimulai. Coba nyalakan lagi.';
+                reason = 'Kamera gagal dimulai oleh browser. Gunakan kamera perangkat atau pilih foto dari galeri sebagai alternatif.';
+            } else {
+                message = 'Kamera tidak dapat diakses' + (error && error.message ? ': ' + error.message : '.');
+                reason = 'Pratinjau kamera langsung tidak dapat ditampilkan. Gunakan kamera perangkat atau pilih foto dari galeri.';
+            }
+            showScanFallback(reason);
+            showScanFeedback(message, 'error');
+        }
+
+        function retryScanCamera() {
+            clearScanFeedback();
+            scanActive = true;
+            startScanCamera();
+        }
+
+        function captureScanFrame() {
+            const video = document.getElementById('scan-video');
+            if (!scanStream || !video || !video.videoWidth || !video.videoHeight) {
+                showScanFeedback('Kamera belum siap. Tunggu pratinjau muncul lalu coba lagi.', 'warning');
+                return;
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const context = canvas.getContext('2d');
+            if (!context) {
+                showScanFeedback('Browser tidak dapat mengambil gambar dari kamera.', 'error');
+                return;
+            }
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob(blob => {
+                if (!blob) {
+                    showScanFeedback('Foto gagal diambil. Coba lagi.', 'error');
+                    return;
+                }
+                const now = new Date();
+                const pad = value => String(value).padStart(2, '0');
+                const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+                const file = new File([blob], `pindai-${stamp}.jpg`, { type: 'image/jpeg' });
+                showScanReview(file);
+            }, 'image/jpeg', 0.92);
+        }
+
+        function hasScanCapture() {
+            return Boolean(scanRawFile || scanPendingFile);
+        }
+
+        function scanBaseName() {
+            const source = scanRawFile || scanPendingFile;
+            const name = source && source.name ? source.name : 'pindai';
+            return name.replace(/\.[^.]+$/, '') || 'pindai';
+        }
+
+        function base64ToBlob(base64, mime) {
+            const binary = atob(base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+            return new Blob([bytes], { type: mime || 'application/octet-stream' });
+        }
+
+        function setScanReviewBusy(busy) {
+            scanProcessing = busy;
+            const overlay = document.getElementById('scan-processing');
+            if (overlay) overlay.classList.toggle('hidden', !busy);
+            const disable = busy || scanActionBusy;
+            ['scan-use-button', 'scan-download-jpg', 'scan-download-pdf', 'scan-retake-button', 'scan-discard-button'].forEach(id => {
+                const button = document.getElementById(id);
+                if (button) button.disabled = disable;
+            });
+            document.querySelectorAll('.scan-filter-btn').forEach(button => {
+                button.disabled = disable;
+            });
+        }
+
+        function updateScanFilterButtons() {
+            document.querySelectorAll('.scan-filter-btn').forEach(button => {
+                const active = button.dataset.scanFilter === scanFilter;
+                button.classList.toggle('is-active', active);
+                button.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+        }
+
+        function updateScanReviewMeta() {
+            const meta = document.getElementById('scan-review-meta');
+            const note = document.getElementById('scan-detect-note');
+            if (!meta || !note) return;
+            if (!scanPendingFile) {
+                meta.textContent = '';
+                note.textContent = '';
+                return;
+            }
+            const sizeKb = (scanPendingFile.size / 1024).toFixed(0);
+            const info = scanProcessedMeta;
+            if (!info) {
+                meta.textContent = `Foto asli · ${sizeKb} KB`;
+                note.textContent = 'Perapian otomatis tidak tersedia; foto asli tetap dapat digunakan atau diunduh.';
+                return;
+            }
+            meta.textContent = `${info.width || 0}×${info.height || 0} · ${sizeKb} KB`;
+            const details = [];
+            if (info.detected) {
+                details.push('Tepi dokumen terdeteksi dan perspektif diluruskan.');
+            } else {
+                details.push('Tepi dokumen tidak terdeteksi; seluruh foto dirapikan tanpa crop.');
+            }
+            const deskew = Math.abs(Number(info.deskewDegrees) || 0);
+            if (deskew >= 0.25) {
+                details.push('Rotasi dikoreksi ' + deskew.toFixed(2) + '°.');
+            }
+            const filterLabels = { auto: 'Jernih', original: 'Asli', gray: 'Abu-abu', bw: 'Hitam-putih' };
+            details.push('Filter: ' + (filterLabels[info.filter] || info.filter || 'Jernih') + '.');
+            if (info.processingMs) details.push('Diproses ' + Math.round(info.processingMs) + ' ms.');
+            note.textContent = details.join(' ');
+        }
+
+        function showScanReview(file) {
+            scanSwitchToken += 1;
+            stopScanTracks();
+            cleanupScanPreview();
+            scanRawFile = file;
+            scanPendingFile = null;
+            scanProcessedBlob = null;
+            scanProcessedMeta = null;
+            scanFilter = 'auto';
+            updateScanFilterButtons();
+            document.getElementById('scan-camera-panel').classList.add('hidden');
+            document.getElementById('scan-fallback-panel').classList.add('hidden');
+            document.getElementById('scan-review-panel').classList.remove('hidden');
+            document.getElementById('scan-review-meta').textContent = 'Menyiapkan…';
+            document.getElementById('scan-detect-note').textContent = '';
+            clearScanFeedback();
+            processScanDocument('auto');
+        }
+
+        function showScanReviewPanel() {
+            if (!hasScanCapture()) return;
+            document.getElementById('scan-camera-panel').classList.add('hidden');
+            document.getElementById('scan-fallback-panel').classList.add('hidden');
+            document.getElementById('scan-review-panel').classList.remove('hidden');
+        }
+
+        async function processScanDocument(filter) {
+            if (!scanRawFile) return;
+            const token = ++scanProcessToken;
+            scanFilter = ['auto', 'original', 'gray', 'bw'].includes(filter) ? filter : 'auto';
+            updateScanFilterButtons();
+            setScanReviewBusy(true);
+            const meta = document.getElementById('scan-review-meta');
+            if (meta) meta.textContent = 'Mendeteksi & merapikan…';
+            const formData = new FormData();
+            formData.append('file', scanRawFile, scanRawFile.name || 'pindai.jpg');
+            formData.append('filter', scanFilter);
+            try {
+                const response = await docomniFetch('/api/scan', { method: 'POST', body: formData });
+                const data = await response.json();
+                if (token !== scanProcessToken) return;
+                if (!response.ok || !data.success || !data.imageBase64) {
+                    throw new Error(data.error || 'Server menolak foto.');
+                }
+                const blob = base64ToBlob(data.imageBase64, data.mime || 'image/jpeg');
+                const processed = new File([blob], scanBaseName() + '.jpg', { type: 'image/jpeg' });
+                scanProcessedBlob = blob;
+                scanPendingFile = processed;
+                scanProcessedMeta = Object.assign({
+                    width: data.width || 0,
+                    height: data.height || 0
+                }, data.metadata || {});
+                if (scanPreviewURL) URL.revokeObjectURL(scanPreviewURL);
+                scanPreviewURL = URL.createObjectURL(blob);
+                document.getElementById('scan-capture-preview').src = scanPreviewURL;
+                updateScanReviewMeta();
+            } catch (error) {
+                if (token !== scanProcessToken) return;
+                scanProcessedBlob = null;
+                scanProcessedMeta = null;
+                scanPendingFile = scanRawFile;
+                if (scanPreviewURL) URL.revokeObjectURL(scanPreviewURL);
+                scanPreviewURL = URL.createObjectURL(scanRawFile);
+                document.getElementById('scan-capture-preview').src = scanPreviewURL;
+                updateScanReviewMeta();
+                showScanFeedback('Perapian otomatis gagal: ' + (error && error.message ? error.message : 'server tidak merespons') + '. Foto asli tetap dapat digunakan atau diunduh.', 'warning');
+            } finally {
+                if (token === scanProcessToken) setScanReviewBusy(false);
+            }
+        }
+
+        function applyScanFilter(filter) {
+            if (!scanRawFile || scanProcessing || scanActionBusy) return;
+            if (filter === scanFilter && scanPendingFile && scanProcessedMeta) return;
+            processScanDocument(filter);
+        }
+
+        function cleanupScanPreview() {
+            if (scanPreviewURL) {
+                URL.revokeObjectURL(scanPreviewURL);
+                scanPreviewURL = null;
+            }
+            const image = document.getElementById('scan-capture-preview');
+            if (image) image.removeAttribute('src');
+        }
+
+        function resetScanCapture() {
+            scanProcessToken += 1;
+            scanRawFile = null;
+            scanPendingFile = null;
+            scanProcessedBlob = null;
+            scanProcessedMeta = null;
+            scanFilter = 'auto';
+            scanProcessing = false;
+            scanActionBusy = false;
+            cleanupScanPreview();
+            updateScanFilterButtons();
+            const overlay = document.getElementById('scan-processing');
+            if (overlay) overlay.classList.add('hidden');
+            const note = document.getElementById('scan-detect-note');
+            if (note) note.textContent = '';
+            const meta = document.getElementById('scan-review-meta');
+            if (meta) meta.textContent = '';
+            document.getElementById('scan-review-panel').classList.add('hidden');
+        }
+
+        function discardScanCapture() {
+            resetScanCapture();
+            if (activeTab === 'scan') startScanCamera();
+        }
+
+        function retakeScanPhoto() {
+            discardScanCapture();
+        }
+
+        function useScanCapture() {
+            if (!scanPendingFile || scanProcessing || scanActionBusy) return;
+            const file = scanPendingFile;
+            resetScanCapture();
+            switchTab('extract');
+            processFile(file, 'extract');
+            showToast('Hasil scan siap diproses. Pilih mode OCR lalu jalankan.');
+        }
+
+        function triggerDownload(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 2000);
+        }
+
+        function downloadScanImage() {
+            if (!scanPendingFile || scanProcessing || scanActionBusy) return;
+            if (scanProcessedBlob) {
+                triggerDownload(scanProcessedBlob, scanBaseName() + '.jpg');
+                return;
+            }
+            const match = /\.(png|jpe?g|webp)$/i.exec(scanPendingFile.name || '');
+            const extension = match ? '.' + match[1].toLowerCase().replace('jpeg', 'jpg') : '.jpg';
+            triggerDownload(scanPendingFile, scanBaseName() + extension);
+        }
+
+        async function downloadScanPdf() {
+            if (!scanPendingFile || scanProcessing || scanActionBusy) return;
+            scanActionBusy = true;
+            setScanReviewBusy(false);
+            try {
+                const formData = new FormData();
+                const source = scanProcessedBlob
+                    ? new File([scanProcessedBlob], scanBaseName() + '.jpg', { type: 'image/jpeg' })
+                    : scanPendingFile;
+                formData.append('file', source, source.name || 'pindai.jpg');
+                const response = await docomniFetch('/api/scan/pdf', { method: 'POST', body: formData });
+                if (!response.ok) {
+                    let message = 'PDF gagal dibuat.';
+                    try {
+                        const data = await response.json();
+                        if (data && data.error) message = data.error;
+                    } catch (e) {}
+                    throw new Error(message);
+                }
+                const blob = await response.blob();
+                triggerDownload(blob, scanBaseName() + '.pdf');
+                showToast('PDF hasil scan diunduh.');
+            } catch (error) {
+                showScanFeedback((error && error.message) ? error.message : 'PDF gagal dibuat. Coba lagi.', 'error');
+            } finally {
+                scanActionBusy = false;
+                setScanReviewBusy(false);
+            }
+        }
+
+        function handleScanFallbackFile(event) {
+            const input = event.target;
+            const file = input.files && input.files[0];
+            input.value = '';
+            if (!file) return;
+            clearScanFeedback();
+            const nameOk = /\.(png|jpe?g|webp)$/i.test(file.name || '');
+            const typeOk = /^image\/(png|jpeg|jpg|webp)$/i.test(file.type || '');
+            if (!nameOk && !typeOk) {
+                showScanFeedback('Format foto tidak didukung. Gunakan JPG, PNG, atau WebP (atur kamera ke JPEG bila perlu).', 'error');
+                return;
+            }
+            if (file.size > SCAN_MAX_BYTES) {
+                showScanFeedback('Ukuran foto melebihi 20 MB. Pilih foto yang lebih kecil.', 'error');
+                return;
+            }
+            showScanReview(file);
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                if (scanStream) stopScanTracks();
+            } else if (activeTab === 'scan' && !scanStream && !scanStarting && !scanRawFile && !scanPendingFile) {
+                startScanCamera();
+            }
+        });
 
         function showToast(message) {
             const toast = document.getElementById('toast');

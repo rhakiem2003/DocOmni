@@ -29,6 +29,17 @@ The first stage focuses on structured rows and columns:
 | PNG / JPG / JPEG / WebP | Tesseract OCR word positions grouped into rows and estimated columns | OCR cell boundaries are heuristic; manually verify critical values |
 | TXT / MD | Markdown/pipe, tab-separated, or consistently spaced table detection | Plain paragraphs are not silently promoted to factual data tables; fallback line lists are marked as low-confidence review items |
 
+### Live camera capture (Pindai tab)
+
+The web UI has a **Pindai** tab that captures document photos directly from the device camera:
+- on a compatible device (secure context + `getUserMedia`) the live preview starts automatically when the tab opens, and restarts when a camera is connected through the browser's `devicechange` event;
+- the browser prompts for camera permission; denial, missing camera, camera-in-use, and disconnected-camera cases each show a clear message plus a retry action;
+- after the shutter, the captured frame is shown in a confirmation preview with **Gunakan Foto**, **Ambil Ulang**, and **Buang**; using the photo opens the existing OCR Teks flow with the JPEG already selected;
+- the camera stops when leaving the tab, hiding the page, or capturing, and a camera picker appears when multiple video inputs exist;
+- live preview needs HTTPS or localhost. On plain HTTP LAN/Tailscale (the usual phone connection), the tab explains this and falls back to the device camera (`<input type="file" accept="image/*" capture="environment">`) and gallery picker, which work over HTTP.
+
+Run `npm run test:scan` to verify the camera flow with a fake media device, the permission-denied fallback, and the HTTP LAN fallback.
+
 ### Camera-photo preprocessing
 
 Image OCR (Extract Text and image-based Extract Data) runs through a shared OpenCV preprocessing stage before Tesseract:
@@ -201,6 +212,6 @@ The rule-based first version covers bank statements/rekening koran, invoices/fak
 
 ## LAN processing node
 
-DocOmni can run as a Windows LAN processing node so browser clients on a trusted local network use one selected computer for OCR and conversion. AA is currently configured as the initial low-resource node; run one heavy OCR/conversion job at a time. Setup, firewall, autostart, and bridge-key instructions are in [DOCOMNI_LAN_SETUP.md](DOCOMNI_LAN_SETUP.md). The node binds to all interfaces but accepts non-loopback clients only after they present a key embedded in the Android bridge APK and redeem the resulting one-time token for a signed session cookie; devices without the APK receive 403. Keep the Windows network profile Private only on trusted networks and never expose port 3000 to the public internet.
+DocOmni can run as a Windows LAN processing node so browser clients on a trusted local network use one selected computer for OCR and conversion. AA is currently configured as the initial low-resource node; run one heavy OCR/conversion job at a time. Setup, firewall, autostart, and bridge-key instructions are in [DOCOMNI_LAN_SETUP.md](DOCOMNI_LAN_SETUP.md). The node binds to all interfaces but accepts non-loopback clients only after they present a key embedded in the Android bridge APK and redeem the resulting one-time token for a signed session cookie; devices without the APK receive 403. Keep the Windows network profile Private only on trusted networks and never expose port 3000 to the public internet. The bridge APK (v1.3+) self-updates from the node: publish a new release with `npm run publish:apk -- --notes "..."` and the phone will offer to download and install it from `/api/app/version` + `/api/app/download` without sending the APK manually again.
 
 On Windows, DocOmni starts 5 minutes after user logon and stays in the system tray (double-click to open, right-click for status/exit). For manual activation, double-click `Jalankan DocOmni.vbs` in the project root — no terminal, directory change, or typed command needed. Run `powershell -ExecutionPolicy Bypass -File .\scripts\install-win-app.ps1` once to register DocOmni in the Windows Start Menu; after that, search for "DocOmni" with Windows + S to launch it.

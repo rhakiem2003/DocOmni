@@ -9,6 +9,8 @@ const { extractDocumentText, createOutputFile, createConversionWorkbook, SUPPORT
 const { createLayoutPreservingFile } = require('./layout-converter');
 const { extractStructuredData, createStructuredExport, SUPPORTED_DATA_INPUTS } = require('./structured-data-engine');
 const { paddleStatus } = require('./paddle-ocr-engine');
+const { scanDocument } = require('./image-preprocessing-engine');
+const PDFDocument = require('pdfkit');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -77,6 +79,42 @@ function isLoopbackAddress(address) {
   return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
 }
 
+const ANDROID_RELEASE_DIR = path.join(__dirname, 'android-bridge');
+const ANDROID_RELEASE_META = path.join(ANDROID_RELEASE_DIR, 'release.json');
+
+function hasBridgeKey(req) {
+  return Boolean(BRIDGE_KEY) && safeEqual(req.get('x-docomni-key') || '', BRIDGE_KEY);
+}
+
+// Reads the release manifest published by scripts/publish-apk.js. Read on
+// every request so a freshly published APK is offered without restarting the
+// server.
+function readAndroidRelease() {
+  try {
+    const meta = JSON.parse(fs.readFileSync(ANDROID_RELEASE_META, 'utf8'));
+    const versionCode = Number(meta.versionCode);
+    const versionName = String(meta.versionName || '').trim();
+    const sha256 = String(meta.sha256 || '').trim().toLowerCase();
+    const filename = path.basename(String(meta.filename || 'DocOmniBridge.apk'));
+    if (!Number.isInteger(versionCode) || versionCode <= 0) return null;
+    if (!versionName || !/^[a-f0-9]{64}$/.test(sha256)) return null;
+    const filePath = path.join(ANDROID_RELEASE_DIR, filename);
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size <= 0) return null;
+    return {
+      versionCode,
+      versionName,
+      sha256,
+      size: stat.size,
+      notes: String(meta.notes || '').slice(0, 2000),
+      publishedAt: String(meta.publishedAt || ''),
+      filePath
+    };
+  } catch {
+    return null;
+  }
+}
+
 function safeEqual(a, b) {
   const left = Buffer.from(String(a));
   const right = Buffer.from(String(b));
@@ -134,7 +172,9 @@ app.use((req, res, next) => {
   if (req.path === '/api/health'
     || req.path === '/api/bridge/token'
     || req.path === '/api/bridge/consume'
-    || req.path === '/api/client-check') return next();
+    || req.path === '/api/client-check'
+    || req.path === '/api/app/version'
+    || req.path === '/api/app/download') return next();
   if (hasValidGrant(req)) {
     const address = clientIp(req);
     if (/^100\./.test(address)) {
@@ -212,6 +252,34 @@ function resolveOcrModeUsed(extracted, requestedMode) {
 
 function safeDisplayName(value) {
   return path.basename(String(value || 'document')).replace(/[\u0000-\u001F]/g, '').slice(0, 180);
+}
+
+function createImagePdf(imageBuffer) {
+  return new Promise((resolve, reject) => {
+    try {
+      const doc = new PDFDocument({ autoFirstPage: false, margin: 0 });
+      const chunks = [];
+      doc.on('data', chunk => chunks.push(chunk));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+      const image = doc.openImage(imageBuffer);
+      const landscape = image.width > image.height;
+      const pageWidth = landscape ? 841.89 : 595.28;
+      const pageHeight = landscape ? 595.28 : 841.89;
+      doc.addPage({ size: [pageWidth, pageHeight], margin: 0 });
+      const margin = 16;
+      const scale = Math.min((pageWidth - margin * 2) / image.width, (pageHeight - margin * 2) / image.height);
+      const drawWidth = image.width * scale;
+      const drawHeight = image.height * scale;
+      doc.image(imageBuffer, (pageWidth - drawWidth) / 2, (pageHeight - drawHeight) / 2, {
+        width: drawWidth,
+        height: drawHeight
+      });
+      doc.end();
+    } catch (error) {
+      reject(error);
+    }
+  });
 }
 
 function validateFileSignature(file) {
@@ -629,11 +697,104 @@ app.get('/api/bridge/consume', (req, res) => {
 // required here too, so this endpoint cannot be used as a free reachability
 // oracle by a device that does not have the APK.
 app.get('/api/client-check', (req, res) => {
-  if (!BRIDGE_KEY || !safeEqual(req.get('x-docomni-key') || '', BRIDGE_KEY)) {
+  if (!hasBridgeKey(req)) {
     return res.status(403).json({ success: false, error: 'Kunci APK tidak valid.' });
   }
   res.set('Cache-Control', 'no-store');
   res.json({ status: 'ok', authorized: true });
+});
+
+// Auto-update for the bridge APK. Both routes require the same embedded APK
+// key as the bridge handshake, so devices without the APK cannot enumerate
+// versions or download the package.
+app.get('/api/app/version', (req, res) => {
+  if (!hasBridgeKey(req)) {
+    return res.status(403).json({ success: false, error: 'Kunci APK tidak valid.' });
+  }
+  const release = readAndroidRelease();
+  if (!release) {
+    return res.status(404).json({ success: false, error: 'Rilis APK belum tersedia di server.' });
+  }
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    success: true,
+    versionCode: release.versionCode,
+    versionName: release.versionName,
+    sha256: release.sha256,
+    size: release.size,
+    notes: release.notes,
+    publishedAt: release.publishedAt,
+    url: '/api/app/download'
+  });
+});
+
+app.get('/api/app/download', (req, res) => {
+  if (!hasBridgeKey(req)) {
+    return res.status(403).json({ success: false, error: 'Kunci APK tidak valid.' });
+  }
+  const release = readAndroidRelease();
+  if (!release) {
+    return res.status(404).json({ success: false, error: 'Rilis APK belum tersedia di server.' });
+  }
+  res.set('Cache-Control', 'no-store');
+  res.set('X-DocOmni-Version-Code', String(release.versionCode));
+  res.set('X-DocOmni-Sha256', release.sha256);
+  res.sendFile(release.filePath, {
+    headers: {
+      'Content-Type': 'application/vnd.android.package-archive',
+      'Content-Disposition': 'attachment; filename="DocOmniBridge.apk"'
+    }
+  });
+});
+
+// Camera scan: detects the document quadrilateral, corrects perspective and
+// skew, and applies a document filter. The cleaned page can be previewed,
+// downloaded, turned into a one-page PDF, or passed on to OCR.
+app.post('/api/scan', upload.single('file'), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ success: false, error: 'Pilih foto terlebih dahulu.' });
+    const extension = path.extname(req.file.originalname || '').toLowerCase();
+    if (!['.png', '.jpg', '.jpeg', '.webp'].includes(extension)) {
+      return res.status(415).json({ success: false, error: 'Format foto tidak didukung. Gunakan JPG, PNG, atau WebP.' });
+    }
+    if (!validateFileSignature(req.file)) {
+      return res.status(400).json({ success: false, error: 'Isi berkas tidak cocok dengan ekstensi. Berkas mungkin rusak atau formatnya salah.' });
+    }
+    const filter = ['auto', 'original', 'gray', 'bw'].includes(req.body.filter) ? req.body.filter : 'auto';
+    const result = await scanDocument(req.file.buffer, { filter });
+    return res.json({
+      success: true,
+      imageBase64: result.buffer.toString('base64'),
+      mime: result.mime,
+      width: result.width,
+      height: result.height,
+      metadata: result.metadata
+    });
+  } catch (error) {
+    console.error('[DocOmni] Scan error:', error);
+    return res.status(500).json({ success: false, error: 'Foto gagal dirapikan. Coba lagi atau gunakan foto lain.' });
+  }
+});
+
+app.post('/api/scan/pdf', upload.single('file'), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ success: false, error: 'Pilih foto hasil scan terlebih dahulu.' });
+    const extension = path.extname(req.file.originalname || '').toLowerCase();
+    if (!['.png', '.jpg', '.jpeg'].includes(extension)) {
+      return res.status(415).json({ success: false, error: 'PDF scan hanya mendukung gambar JPG atau PNG.' });
+    }
+    if (!validateFileSignature(req.file)) {
+      return res.status(400).json({ success: false, error: 'Isi berkas tidak cocok dengan ekstensi. Berkas mungkin rusak atau formatnya salah.' });
+    }
+    const pdf = await createImagePdf(req.file.buffer);
+    res.set('Content-Type', 'application/pdf');
+    res.set('Content-Disposition', 'attachment; filename="pindai.pdf"');
+    res.set('Cache-Control', 'no-store');
+    return res.send(pdf);
+  } catch (error) {
+    console.error('[DocOmni] Scan PDF error:', error);
+    return res.status(500).json({ success: false, error: 'PDF hasil scan gagal dibuat. Coba lagi.' });
+  }
 });
 
 app.post('/api/convert', limitHeavyJobs, upload.single('file'), async (req, res, next) => {

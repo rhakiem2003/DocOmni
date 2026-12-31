@@ -36,7 +36,7 @@ const app = require('../server');
       iconCount: document.querySelectorAll('svg.lucide').length,
       localStylesheetLoaded: [...document.styleSheets].some(sheet => sheet.href && new URL(sheet.href).pathname === '/app.css')
     }));
-    assert.equal(initialVisualState.backgroundColor, 'rgb(15, 23, 42)', 'local CSS must style the app without internet access');
+    assert.equal(initialVisualState.backgroundColor, 'rgb(246, 248, 251)', 'local CSS must style the app without internet access');
     assert.deepEqual(initialVisualState.activePanels, ['tab-extract'], 'only the selected workflow should be visible');
     assert.ok(initialVisualState.iconCount > 0, 'navigation and upload icons should load locally');
     assert.equal(initialVisualState.localStylesheetLoaded, true, 'the compiled stylesheet must be served locally');
@@ -45,26 +45,8 @@ const app = require('../server');
       fullPage: true
     });
 
-    let pairStatusChecks = 0;
-    await page.route('**/api/lan/pair-code', route => route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ success: true, code: '123456', expiresInSeconds: 120 })
-    }));
-    await page.route('**/api/lan/pair-status', route => {
-      pairStatusChecks += 1;
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ success: true, connected: pairStatusChecks >= 2, expired: false })
-      });
-    });
-    await page.locator('#lan-pair-button').click();
-    await page.locator('#lan-pair-code-panel').waitFor({ state: 'visible' });
-    await page.locator('#lan-pair-code-panel').waitFor({ state: 'hidden', timeout: 6000 });
-    assert.ok(pairStatusChecks >= 2, 'the desktop should check whether the phone completed pairing');
-    await page.unroute('**/api/lan/pair-code');
-    await page.unroute('**/api/lan/pair-status');
+    assert.equal(await page.locator('.app-sidebar').isVisible(), true,
+      'desktop layout should expose the persistent navigation sidebar');
 
     await page.locator('#nav-convert').click();
     await page.locator('#file-input-convert').setInputFiles({
@@ -273,6 +255,8 @@ const app = require('../server');
       'decision buttons should disappear after the user records a decision');
 
     await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await page.locator('.app-mobile-header').isVisible(), true,
+      'mobile layout should switch to the compact header navigation');
     const mobileLayout = await page.evaluate(() => ({
       viewportWidth: window.innerWidth,
       documentWidth: document.documentElement.scrollWidth
